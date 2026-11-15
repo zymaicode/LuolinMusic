@@ -9,6 +9,7 @@
 </head>
 <body>
 <pre id="log"></pre>
+<script src="lin-md5.js"></script>
 <script src="lin-runtime.js"></script>
 <script>
 (function () {
@@ -56,8 +57,9 @@
   var bridge = {
     http: function (json) { return call('http', json); },
     md5: function (s) { return Promise.resolve(call('md5', s)).then(function (v) { return v; }); },
-    aesEncrypt: function (b, m, k, iv) { return call('aesEncrypt', JSON.stringify({ b: b, m: m, k: k, iv: iv })); },
-    rsaEncrypt: function (b, k) { return call('rsaEncrypt', JSON.stringify({ b: b, k: k })); },
+    aesEncrypt: function (o) { return call('aesEncrypt', JSON.stringify(o)); },
+    aesDecrypt: function (o) { return call('aesDecrypt', JSON.stringify(o)); },
+    rsaEncrypt: function (o) { return call('rsaEncrypt', JSON.stringify(o)); },
     cancel: function (id) { try { LinBridge.postMessage(JSON.stringify({ kind: 'cancel', reqId: String(id) })); } catch (e) {} }
   };
   window.__linBridge = bridge;

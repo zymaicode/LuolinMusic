@@ -116,17 +116,70 @@ class LinRuntime {
     }
   }
 
+  /// 宿主 Rust 服务地址。直接复用宿主的 [KugouEndpoints.baseUrl]
+  /// （md3 在启动后把随机端口写入该静态字段），不额外引入配置。
+  static String kugouApiBaseUrl = '';
+
+  /// 由宿主在 Rust 服务就绪后调用，把地址同步给运行时。
+  static void bindHostApi(String baseUrl) {
+    kugouApiBaseUrl = baseUrl;
+    debugPrint('[LinRuntime] host api bound: $baseUrl');
+  }
+
   Future<String> _handleBridgeCall(String kind, Object? args) async {
     switch (kind) {
       case 'http':
         return _bridgeHttp(args?.toString() ?? '{}');
       case 'md5':
+        return _cryptoOp('md5', data: args?.toString() ?? '');
       case 'aesEncrypt':
+        return _cryptoFromJson('aes_encrypt', args?.toString() ?? '{}');
+      case 'aesDecrypt':
+        return _cryptoFromJson('aes_decrypt', args?.toString() ?? '{}');
       case 'rsaEncrypt':
-        throw UnimplementedError('$kind 尚未在 Android 运行时实现（需要时引 crypto 包或走 Rust 服务）');
+        return _cryptoFromJson('rsa_encrypt', args?.toString() ?? '{}');
       default:
         throw UnsupportedError('未知桥方法: $kind');
     }
+  }
+
+  /// 调宿主 Rust 服务的 /lin/crypto（纯计算，不联网）
+  Future<String> _cryptoOp(String op, {String data = '', String key = '', String iv = ''}) async {
+    if (kugouApiBaseUrl.isEmpty) {
+      throw StateError('宿主 Rust 服务地址未设置（LinRuntime.kugouApiBaseUrl）');
+    }
+    final params = <String, String>{'op': op, 'data': data};
+    if (key.isNotEmpty) params['key'] = key;
+    if (iv.isNotEmpty) params['iv'] = iv;
+    final resp = await _bridgeHttp(jsonEncode({
+      'url': '${kugouApiBaseUrl}/lin/crypto',
+      'method': 'POST',
+      'headers': {'content-type': 'application/json'},
+      'body': jsonEncode(params),
+      'timeout': 10000,
+    }));
+    final decoded = jsonDecode(resp) as Map<String, dynamic>;
+    final bodyText = decoded['body']?.toString() ?? '{}';
+    Map<String, dynamic> body;
+    try {
+      body = jsonDecode(bodyText) as Map<String, dynamic>;
+    } catch (_) {
+      throw StateError('crypto 端点返回非 JSON: $bodyText');
+    }
+    if (body['ok'] != true) {
+      throw StateError('crypto 失败: ${body['error']}');
+    }
+    return body['result']?.toString() ?? '';
+  }
+
+  Future<String> _cryptoFromJson(String op, String argsJson) async {
+    final a = jsonDecode(argsJson) as Map<String, dynamic>;
+    return _cryptoOp(
+      op,
+      data: a['data']?.toString() ?? a['b']?.toString() ?? '',
+      key: a['key']?.toString() ?? a['k']?.toString() ?? '',
+      iv: a['iv']?.toString() ?? '',
+    );
   }
 
   Future<String> _bridgeHttp(String payloadJson) async {

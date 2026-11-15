@@ -279,12 +279,19 @@
     var utils = {
       crypto: {
         aesEncrypt: function (buf, mode, key, iv) {
-          if (bridge && bridge.aesEncrypt) return bridge.aesEncrypt(b64encode(buf), mode, b64encode(key), b64encode(iv)).then(b64decode);
-          throw new Error('aesEncrypt not available on this platform');
+          if (!bridge || !bridge.aesEncrypt) throw new Error('aesEncrypt not available');
+          return bridge.aesEncrypt({ data: b64encode(buf), key: b64encode(key), iv: b64encode(iv) })
+            .then(function (b64) { return b64decode(b64); });
+        },
+        aesDecrypt: function (buf, mode, key, iv) {
+          if (!bridge || !bridge.aesDecrypt) throw new Error('aesDecrypt not available');
+          return bridge.aesDecrypt({ data: b64encode(buf), key: b64encode(key), iv: b64encode(iv) })
+            .then(function (b64) { return b64decode(b64); });
         },
         rsaEncrypt: function (buf, key) {
-          if (bridge && bridge.rsaEncrypt) return bridge.rsaEncrypt(b64encode(buf), key).then(b64decode);
-          throw new Error('rsaEncrypt not available on this platform');
+          if (!bridge || !bridge.rsaEncrypt) throw new Error('rsaEncrypt not available');
+          return bridge.rsaEncrypt({ data: b64encode(buf), key: String(key) })
+            .then(function (b64) { return b64decode(b64); });
         },
         randomBytes: function (size) {
           var a = new Uint8Array(size);
@@ -292,9 +299,14 @@
           else for (var i = 0; i < size; i++) a[i] = Math.floor(Math.random() * 256);
           return a;
         },
+        // md5 用本地纯 JS 实现：**同步**，与上游语义完全一致。
+        // （跨进程调用只能异步，而源脚本普遍同步使用 md5 做签名。）
         md5: function (str) {
+          if (global.__linMd5 && typeof global.__linMd5.md5 === 'function') {
+            return global.__linMd5.md5(String(str));
+          }
           if (bridge && bridge.md5) return bridge.md5(String(str));
-          throw new Error('md5 not available on this platform');
+          throw new Error('md5 not available');
         }
       },
       buffer: {
