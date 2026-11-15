@@ -77,6 +77,10 @@
       var meta = infoJson ? JSON.parse(infoJson) : {};
       var h = window.__linRuntime.createLx({ bridge: bridge, scriptInfo: meta });
       var lxObj = h.lx;
+      // 源脚本普遍用 globalThis.lx / window.lx 取注入面（不是函数参数），必须挂到全局。
+      // 参考：lx-music-desktop 的 userApi 沙箱也是把 lx 作为全局注入。
+      window.lx = lxObj;
+      globalThis.lx = lxObj;
       var safeConsole = {
         log: function () { log.apply(null, ['[script]'].concat([].slice.call(arguments))); },
         info: function () { log.apply(null, ['[script]'].concat([].slice.call(arguments))); },
