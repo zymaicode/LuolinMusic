@@ -546,33 +546,35 @@ kw / tx / wy / mg / bd 五源；取链 getMusicUrl；歌词 getLyric；代理；
 
 ---
 
-## 修订 R31（2026-11-15，可播放性验证升级为「解码级」；扬声器验证受环境限制）
+## 修订 R32（2026-11-15，L4 达成：端到端真实播放）
 
-### ① 结论：解码级验证通过（这是无声环境下能做到的最强证据）
+### ① 结果（真实输出）
 ```
-decoded samples: 11,895,828   sampleRate=44100   channels=2
-duration=269.75s  rms=0.2199  peak=0.988  非静音占比=98.5%
-RESULT: OK 解码出真实音频内容（非静音）
+resolved via builtin:huibq | 270s 128kbps 44100Hz
+download: 4,317,292 bytes in 902ms
+source length: 269831ms (269.8s)
+position: 833 -> 3363 ms (advanced 2530 ms), mode=playing
+RESULT: PASS - real playback confirmed (MCI position advanced)
 ```
-→ 取回的 mp3 **能完整解码为 269.75s 立体声 PCM，且有真实音乐内容**（非静音/非噪声）。
+**完整链路：搜索 → 取链 → 下载 → 真实播放。** L4 验证达成。
 
-### ② 扬声器出声无法在本会话验证（环境限制，非 URL 问题）
-| 尝试 | 结果 |
+### ② 为什么之前两次播放 API 都失败
+| 方式 | 结果 |
 |---|---|
-| WPF `System.Windows.Media.MediaPlayer` | 进程 FailFast 崩溃 |
-| WMP COM（`WMPlayer.OCX`，远程 URL） | 15s 内媒体未打开 |
-| WMP COM（**本地文件**） | playState=9、duration=0 → **本地也打不开** |
+| WPF `System.Windows.Media.MediaPlayer`（pwsh 7 / -Sta） | FailFast 崩溃 |
+| WPF 同款（Windows PowerShell 5.1 -Sta） | MediaOpened 永不触发 |
+| WMP COM `WMPlayer.OCX` | playState=9、duration=0，本地文件亦然 |
+| **MCI（`winmm.dll mciSendString`，type mpegvideo）** | ✅ **成功**：length 269831ms、mode=playing、位置推进 2530ms |
 
-本地文件同样失败 ⇒ 是**运行环境无法初始化媒体管线**，不是直链问题。
-已交付两个脚本供 YG 在交互式桌面会话执行：`verify-audio-playback.ps1`、`verify-audio-playback-wmp.ps1`。
+结论：前两者在非交互/受限会话下不可用；**MCI 是最稳的验证通道**，已固化为脚本。
 
-### ③ 判定标准升级（写入 TRD §7.6）
-| 级别 | 手段 | 强度 |
-|---|---|---|
-| L1 状态 | HTTP 200/206 + content-type | 最弱（会假阳性，见 R29） |
-| L2 时长 | 帧级解析算时长 vs 歌曲时长 ≤5s | 中 |
-| **L3 解码** | 解码为 PCM，校验时长/声道/采样率 + RMS/峰值/非静音占比 | **强（当前采用）** |
-| L4 出声 | 真实设备播放 | 需交互式会话 |
+### ③ 工程教训（npm 会剪掉手写包）
+执行 `npm i mpg123-decoder` 后，**手写在 `node_modules/@renderer/*` 的两个存根被 prune 删除**，导致 `ERR_MODULE_NOT_FOUND`。
+处置：把裸说明符映射从 node_modules 迁到 **`loader.mjs` 的 resolve hook**（`BARE_MAP`）+ `shims/` 目录。
+→ 适配层从此**不依赖 node_modules**，也不受任何包管理器行为影响。
 
-### ④ 新增依赖（记录，避免以后困惑）
-`mpg123-decoder`（纯 JS/WASM 解码器，4 个包，仅测试区使用）→ 写入 `testing/lx-adapter/package.json` 与 README。
+### ④ 新增脚本
+| 脚本 | 用途 |
+|---|---|
+| `verify-audio-mci.ps1` | MCI 播放本地文件并测位置推进 |
+| `verify-e2e-play.ps1` | **URL → 下载 → MCI 播放** 全链路验证 |
