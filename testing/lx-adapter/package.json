@@ -1,0 +1,9 @@
+{
+  "name": "lx-adapter-test",
+  "private": true,
+  "type": "module",
+  "version": "0.0.0",
+  "dependencies": {
+    "mpg123-decoder": "^1.0.3"
+  }
+}

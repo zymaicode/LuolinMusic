@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "note": "洛林音乐 内置音源清单（形态：仅 URL，不含脚本本体；首次使用时拉取并缓存）",
+  "generatedAt": "2026-11-15",
+  "upstream": "https://github.com/pdone/lx-music-source",
+  "sources": [
+    {
+      "id": "builtin:huibq",
+      "name": "Huibq",
+      "trust": "bundled",
+      "enabled": true,
+      "url": "https://raw.githubusercontent.com/pdone/lx-music-source/main/huibq/latest.js",
+      "mirror": "https://gh-proxy.org/raw.githubusercontent.com/pdone/lx-music-source/main/huibq/latest.js",
+      "verified": {
+        "canLoad": true,
+        "canResolve": true,
+        "note": "实测取链成功 1894ms"
+      }
+    },
+    {
+      "id": "builtin:changqing",
+      "name": "ChangQing",
+      "trust": "bundled",
+      "enabled": true,
+      "url": "https://raw.githubusercontent.com/pdone/lx-music-source/main/changqing/latest.js",
+      "mirror": "https://gh-proxy.org/raw.githubusercontent.com/pdone/lx-music-source/main/changqing/latest.js",
+      "verified": {
+        "canLoad": true,
+        "canResolve": false,
+        "note": "可返回 URL，但源站 522"
+      }
+    },
+    {
+      "id": "builtin:sixyin",
+      "name": "SixYin",
+      "trust": "bundled",
+      "enabled": true,
+      "url": "https://raw.githubusercontent.com/pdone/lx-music-source/main/sixyin/latest.js",
+      "mirror": "https://gh-proxy.org/raw.githubusercontent.com/pdone/lx-music-source/main/sixyin/latest.js",
+      "verified": {
+        "canLoad": true,
+        "canResolve": false,
+        "note": "取链 failed（上游原因）"
+      }
+    },
+    {
+      "id": "builtin:ikun",
+      "name": "ikun",
+      "trust": "bundled",
+      "enabled": true,
+      "url": "https://raw.githubusercontent.com/pdone/lx-music-source/main/ikun/latest.js",
+      "mirror": "https://gh-proxy.org/raw.githubusercontent.com/pdone/lx-music-source/main/ikun/latest.js",
+      "verified": {
+        "canLoad": true,
+        "canResolve": null,
+        "note": "未测取链"
+      }
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+# backup: source-history (sanitized local history stays local) + private-sensitive (never push)
+backup/
+# open-source read-only references (large, fetched separately)
+open-source/*/
+# local
+*.log
+.DS_Store
+# deps & build
+node_modules/
+dist/
+build/
+
+# scratch
+*.tmp
+*.log
+# test caches (third-party scripts & media, never commit)
+.cache/
+*.mp3
+*.flac
+*.m4a
