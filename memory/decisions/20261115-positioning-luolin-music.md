@@ -546,35 +546,32 @@ kw / tx / wy / mg / bd 五源；取链 getMusicUrl；歌词 getLyric；代理；
 
 ---
 
-## 修订 R32（2026-11-15，L4 达成：端到端真实播放）
+## 修订 R33（2026-11-15，sidecar 契约跑通）
 
-### ① 结果（真实输出）
+### ① 结论
+把适配层包成本地 HTTP 服务，**契约可用**。真实输出：
 ```
-resolved via builtin:huibq | 270s 128kbps 44100Hz
-download: 4,317,292 bytes in 902ms
-source length: 269831ms (269.8s)
-position: 833 -> 3363 ms (advanced 2530 ms), mode=playing
-RESULT: PASS - real playback confirmed (MCI position advanced)
+SIDECAR_READY {"host":"127.0.0.1","port":17399,"token":"test-token-...","sources":4}
+auth check (no token): HTTP 401
+search: total=6321 first=晴天 / 周杰伦
+url: provider=builtin:huibq quality=128k duration=270s bitrate=128 ms=2518
+url reachable: HTTP 206 content-type=audio/mpeg
+health snapshot: huibq|kw ok=5 closed ; ikun|kw fail=3 half-open ; ...
 ```
-**完整链路：搜索 → 取链 → 下载 → 真实播放。** L4 验证达成。
 
-### ② 为什么之前两次播放 API 都失败
-| 方式 | 结果 |
+### ② 设计选择（已实现）
+| 项 | 取值 |
 |---|---|
-| WPF `System.Windows.Media.MediaPlayer`（pwsh 7 / -Sta） | FailFast 崩溃 |
-| WPF 同款（Windows PowerShell 5.1 -Sta） | MediaOpened 永不触发 |
-| WMP COM `WMPlayer.OCX` | playState=9、duration=0，本地文件亦然 |
-| **MCI（`winmm.dll mciSendString`，type mpegvideo）** | ✅ **成功**：length 269831ms、mode=playing、位置推进 2530ms |
+| 监听 | **仅 127.0.0.1**（永不 0.0.0.0） |
+| 鉴权 | `x-luolin-token`；除 `/health` 外一律 401 |
+| 接口 | `GET /health`、`GET /sources`、`GET /health/sources`、`POST /lx/search`、`POST /lx/url` |
+| 错误码 | 统一 TRD §5 分类 |
+| 宿主影响 | **零**（sidecar 独立进程，EchoMusic 通过插件调用） |
 
-结论：前两者在非交互/受限会话下不可用；**MCI 是最稳的验证通道**，已固化为脚本。
+### ③ 为什么选 sidecar 而不是内联宿主
+1. **可逆**（铁律 10）：删 sidecar 即回原状，宿主主代码零污染。
+2. 复用已验证的 Node 运行时（QuickJS 侧另说）。
+3. 便于独立测试与独立升级。
 
-### ③ 工程教训（npm 会剪掉手写包）
-执行 `npm i mpg123-decoder` 后，**手写在 `node_modules/@renderer/*` 的两个存根被 prune 删除**，导致 `ERR_MODULE_NOT_FOUND`。
-处置：把裸说明符映射从 node_modules 迁到 **`loader.mjs` 的 resolve hook**（`BARE_MAP`）+ `shims/` 目录。
-→ 适配层从此**不依赖 node_modules**，也不受任何包管理器行为影响。
-
-### ④ 新增脚本
-| 脚本 | 用途 |
-|---|---|
-| `verify-audio-mci.ps1` | MCI 播放本地文件并测位置推进 |
-| `verify-e2e-play.ps1` | **URL → 下载 → MCI 播放** 全链路验证 |
+### ④ 未做
+限流（设备级令牌桶）、审计日志、与 EchoMusic 插件实际对接、promote 到 `main-code/`。
