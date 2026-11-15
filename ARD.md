@@ -119,8 +119,9 @@
 | T-076 | Android 构建环境打通（Flutter 3.50 + Gradle 9.5 + AGP 9.3.1 + NDK 28.2） | TRD §37 | ✅ 已完成 | app-lite-debug.apk 182MB |
 | T-077 | Android 运行时 A2：WebView 承载 lx.* | TRD §37.3 | ✅ 已完成 | ready + inited 通 |
 | T-078 | Android 运行时 A3：取链链路（真机） | TRD §37.3 | ✅ 已完成 | 拿到真实 hash B3A52A7A… |
-| T-079 | crypto 桥（md5/aes/rsa）补齐 | R34④ | 待开始 | 决定社区源可用率 |
-| T-080 | A4：接入 player_provider（15 处包装） | TRD §37.4 | 待开始 | 主源失败自动补足 |
+| T-079 | crypto 桥（纯 JS 同步 md5 + Rust aes/rsa） | R34④ | ✅ 已完成 | 17/17 与 Node 一致 |
+| T-080 | A4：落雪补足层（单点介入 + 默认关闭） | TRD §37.4 | ✅ 已完成 | 真机 4 项验证通过 |
+| T-081 | 筛选当前可用社区源（huibq 已 503） | — | 待开始 | 阻塞真实取链 |
 
 状态取值：待开始 / 进行中 / 测试中 / 已完成 / 阻塞
 
