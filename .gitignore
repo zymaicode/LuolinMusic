@@ -20,6 +20,8 @@ build/
 *.m4a
 # 宿主副本（从 open-source/ 复制而来，体积大且可重新生成；只保留我们自己的改动说明）
 testing/android-host/
+# 例外：宿主改动清单是重建依据，必须入库
+!testing/android-host/HOST-CHANGES.md
 # 临时截图与 UI dump
 testing/**/*.png
 testing/**/ui.xml
