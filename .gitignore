@@ -18,3 +18,8 @@ build/
 *.mp3
 *.flac
 *.m4a
+# 宿主副本（从 open-source/ 复制而来，体积大且可重新生成；只保留我们自己的改动说明）
+testing/android-host/
+# 临时截图与 UI dump
+testing/**/*.png
+testing/**/ui.xml

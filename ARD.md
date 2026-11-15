@@ -39,7 +39,7 @@
 | T-016 | 自动替换开关与设置页 | PRD F-008 | 待开始 | 默认值已定 |
 | T-017 | 双端同步（仅落雪部分 + 墓碑 + L3） | PRD F-010 | 待开始 | 载体待选 |
 | T-018 | 根仓库 git init 与 v0.0.1 基线 | CLAUDE.md | 进行中 | git init 完成；未提交（待指令） |
-| T-019 | 环境检查（env-check.ps1） | TRD §11 | ✅ 已完成 | flutter/dart 缺失；余 23GB |
+| T-019 | 环境检查（env-check.ps1） | TRD §11 | ✅ 已完成 | Flutter 3.50 已装于 E:\dev\flutter |
 | T-020 | open-source 洁净度校验脚本 | AGENT.md | ✅ 已完成 | 4 仓全洁净 |
 
 | T-021 | 切源体验 4 项硬指标定标准（转圈/爆音/位置/歌词） | PRD F-012 | 待开始 | 验收基准 |
@@ -115,6 +115,12 @@
 | T-074 | 扬声器出声验证（L4） | TRD §7.6 | ✅ 已完成 | MCI：269.8s / mode=playing / 推进 2530ms |
 
 | T-075 | sidecar HTTP 契约（127.0.0.1 + token + 搜索/取链/健康度） | TRD §4/§13.2 | ✅ 已完成 | 401 生效；取链 2518ms |
+
+| T-076 | Android 构建环境打通（Flutter 3.50 + Gradle 9.5 + AGP 9.3.1 + NDK 28.2） | TRD §37 | ✅ 已完成 | app-lite-debug.apk 182MB |
+| T-077 | Android 运行时 A2：WebView 承载 lx.* | TRD §37.3 | ✅ 已完成 | ready + inited 通 |
+| T-078 | Android 运行时 A3：取链链路（真机） | TRD §37.3 | ✅ 已完成 | 拿到真实 hash B3A52A7A… |
+| T-079 | crypto 桥（md5/aes/rsa）补齐 | R34④ | 待开始 | 决定社区源可用率 |
+| T-080 | A4：接入 player_provider（15 处包装） | TRD §37.4 | 待开始 | 主源失败自动补足 |
 
 状态取值：待开始 / 进行中 / 测试中 / 已完成 / 阻塞
 

@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lin Runtime Host</title>
+<style>html,body{margin:0;padding:0;background:#111;color:#0f0;font:12px/1.4 monospace}
+#log{white-space:pre-wrap;word-break:break-all;padding:4px}</style>
+</head>
+<body>
+<pre id="log"></pre>
+<script src="lin-runtime.js"></script>
+<script>
+(function () {
+  'use strict';
+  var logEl = document.getElementById('log');
+  function log() {
+    var s = Array.prototype.map.call(arguments, function (a) {
+      return typeof a === 'string' ? a : JSON.stringify(a);
+    }).join(' ');
+    logEl.textContent += s + '\n';
+    try { LinBridge.postMessage(JSON.stringify({ kind: 'log', text: s })); } catch (e) {}
+  }
+
+  // ---- Dart 桥：webview_flutter 注入的 JavaScriptChannel 只有 postMessage（JS→Dart 单向）----
+  // Dart→JS 的返回通过 window.__linBridgeResolve(reqId, payload) 回填。
+  var pending = {};
+  var seq = 0;
+
+  window.__linBridgeResolve = function (reqId, payload) {
+    var p = pending[reqId];
+    if (!p) return;
+    delete pending[reqId];
+    p.resolve(payload);
+  };
+  window.__linBridgeReject = function (reqId, err) {
+    var p = pending[reqId];
+    if (!p) return;
+    delete pending[reqId];
+    p.reject(new Error(err || 'bridge error'));
+  };
+
+  function call(kind, args) {
+    return new Promise(function (resolve, reject) {
+      var id = String(++seq);
+      pending[id] = { resolve: resolve, reject: reject };
+      try {
+        LinBridge.postMessage(JSON.stringify({ kind: kind, reqId: id, args: args }));
+      } catch (e) {
+        delete pending[id];
+        reject(e);
+      }
+    });
+  }
+
+  var bridge = {
+    http: function (json) { return call('http', json); },
+    md5: function (s) { return Promise.resolve(call('md5', s)).then(function (v) { return v; }); },
+    aesEncrypt: function (b, m, k, iv) { return call('aesEncrypt', JSON.stringify({ b: b, m: m, k: k, iv: iv })); },
+    rsaEncrypt: function (b, k) { return call('rsaEncrypt', JSON.stringify({ b: b, k: k })); },
+    cancel: function (id) { try { LinBridge.postMessage(JSON.stringify({ kind: 'cancel', reqId: String(id) })); } catch (e) {} }
+  };
+  window.__linBridge = bridge;
+
+  var handlers = {};
+
+  // 统一用 channel 回传结果：Android 侧 runJavaScriptReturningResult 无法解析 Promise。
+  function reply(callId, payload) {
+    try { LinBridge.postMessage(JSON.stringify({ kind: 'result', callId: callId, payload: payload })); } catch (e) {}
+  }
+
+  window.__linLoadScript = function (id, text, infoJson, callId) {
+    var out;
+    try {
+      var meta = infoJson ? JSON.parse(infoJson) : {};
+      var h = window.__linRuntime.createLx({ bridge: bridge, scriptInfo: meta });
+      var lxObj = h.lx;
+      var safeConsole = {
+        log: function () { log.apply(null, ['[script]'].concat([].slice.call(arguments))); },
+        info: function () { log.apply(null, ['[script]'].concat([].slice.call(arguments))); },
+        debug: function () { log.apply(null, ['[script]'].concat([].slice.call(arguments))); },
+        warn: function () { log.apply(null, ['[script:warn]'].concat([].slice.call(arguments))); },
+        error: function () { log.apply(null, ['[script:error]'].concat([].slice.call(arguments))); },
+        group: function () { log.apply(null, ['[script]'].concat([].slice.call(arguments))); },
+        groupCollapsed: function () { log.apply(null, ['[script]'].concat([].slice.call(arguments))); },
+        groupEnd: function () {},
+        table: function () {},
+        assert: function (c) { if (!c) log('[script] assert failed'); },
+        trace: function () {}
+      };
+      var fn = new Function(
+        'lx', 'window', 'console', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval',
+        'encodeURIComponent', 'decodeURIComponent', 'JSON', 'Math', 'Date', 'Promise', 'Uint8Array', 'Array', 'String', 'Number', 'Object', 'Error',
+        text
+      );
+      fn.call(window, lxObj, window, safeConsole, setTimeout, clearTimeout, setInterval, clearInterval,
+        encodeURIComponent, decodeURIComponent, JSON, Math, Date, Promise, Uint8Array, Array, String, Number, Object, Error);
+      handlers[id] = h;
+      out = JSON.stringify({ ok: true, id: id });
+    } catch (e) {
+      log('[load-failed] ' + id + ' :: ' + (e && e.message ? e.message : String(e)));
+      out = JSON.stringify({ ok: false, error: String(e && e.message ? e.message : e) });
+    }
+    reply(callId, out);
+    return out;
+  };
+
+  window.__linInit = function (id, callId) {
+    var h = handlers[id];
+    if (!h) { var e1 = JSON.stringify({ ok: false, error: 'handler not loaded: ' + id }); reply(callId, e1); return e1 }
+    h.waitInited().then(function (info) {
+      var srcs = {};
+      for (var k in info.sources) srcs[k] = { actions: info.sources[k].actions, qualitys: info.sources[k].qualitys };
+      reply(callId, JSON.stringify({ ok: true, sources: srcs }));
+    }).catch(function (e) {
+      reply(callId, JSON.stringify({ ok: false, error: String(e && e.message ? e.message : e) }));
+    });
+    return 'pending';
+  };
+
+  window.__linDispatch = function (id, msgJson, callId) {
+    var h = handlers[id];
+    if (!h) { var e1 = JSON.stringify({ ok: false, error: 'handler not loaded: ' + id }); reply(callId, e1); return e1 }
+    var msg;
+    try { msg = JSON.parse(msgJson); } catch (e) {
+      var e2 = JSON.stringify({ ok: false, error: 'bad msg json' });
+      reply(callId, e2); return e2;
+    }
+    h.dispatch(msg).then(function (res) {
+      reply(callId, JSON.stringify({ ok: true, result: res }));
+    }).catch(function (e) {
+      reply(callId, JSON.stringify({ ok: false, error: String(e && e.message ? e.message : e) }));
+    });
+    return 'pending';
+  };
+
+  window.__linPing = function () { return 'pong'; };
+
+  log('[runtime] page loaded, runtime=' + (typeof window.__linRuntime));
+  try { LinBridge.postMessage(JSON.stringify({ kind: 'ready' })); } catch (e) {
+    log('[fatal] LinBridge channel missing: ' + e.message);
+  }
+})();
+</script>
+</body>
+</html>

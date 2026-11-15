@@ -546,32 +546,42 @@ kw / tx / wy / mg / bd 五源；取链 getMusicUrl；歌词 getLyric；代理；
 
 ---
 
-## 修订 R33（2026-11-15，sidecar 契约跑通）
+## 修订 R34（2026-11-15，Android 运行时跑通，A2+A3 达成）
 
-### ① 结论
-把适配层包成本地 HTTP 服务，**契约可用**。真实输出：
+### ① 里程碑
+**WebView 承载第三方落雪源脚本 → lx.request 经 Dart 桥出网 → 拿到真实酷狗 hash**，端到端打通。
+
+实测日志（真机 Redmi M2104K10AC / Android 13）：
 ```
-SIDECAR_READY {"host":"127.0.0.1","port":17399,"token":"test-token-...","sources":4}
-auth check (no token): HTTP 401
-search: total=6321 first=晴天 / 周杰伦
-url: provider=builtin:huibq quality=128k duration=270s bitrate=128 ms=2518
-url reachable: HTTP 206 content-type=audio/mpeg
-health snapshot: huibq|kw ok=5 closed ; ikun|kw fail=3 half-open ; ...
+[LinRuntime] ready
+loadScript => {ok: true, id: fixture}
+init      => {ok: true, sources: {kg: {actions: [musicUrl], qualitys: [128k]}}}
+dispatch  => {ok: true, result: {..., url: ".../B3A52A7A958BF0AED0EBFBA2E9A818B7.mp3"}}
+```
+hash 与桌面端 / sidecar 完全一致 → 三端同一套语义。
+
+### ② 两个关键坑（已写入 memory/errors）
+1. **JS→Dart 只有 `LinBridge.postMessage()`**，不是 `.channel()`。
+2. **`runJavaScriptReturningResult` 无法解析 Promise**（Android 只返回同步值/"Promise"字符串）
+   → 必须 callId + channel 回传的双通道模式。
+   衍生：WebView 受 CORS 限制，出网必须走 Dart HttpClient 桥。
+
+### ③ 架构定型（Android）
+```
+Flutter (Dart)
+ ├─ LinRuntime（隐藏 WebView + 双向桥）
+ │    ├─ assets/lin/lin-runtime.js   纯 JS 版 lx.*（11/11 契约验证通过）
+ │    ├─ assets/lin/runtime.html     承载页 + callId 通道
+ │    └─ Dart HttpClient 出网（可审计/限速/加 UA）
+ └─ 自检页 /lin_selfcheck（4 步验证）
 ```
 
-### ② 设计选择（已实现）
-| 项 | 取值 |
-|---|---|
-| 监听 | **仅 127.0.0.1**（永不 0.0.0.0） |
-| 鉴权 | `x-luolin-token`；除 `/health` 外一律 401 |
-| 接口 | `GET /health`、`GET /sources`、`GET /health/sources`、`POST /lx/search`、`POST /lx/url` |
-| 错误码 | 统一 TRD §5 分类 |
-| 宿主影响 | **零**（sidecar 独立进程，EchoMusic 通过插件调用） |
+### ④ 未实现（明确）
+`lx.utils.crypto.md5/aesEncrypt/rsaEncrypt` 抛 `UnimplementedError`。
+原则：**签名类工具宁可抛错，不可给假实现**（假实现会导致签名静默失败，极难排查）。
+补法：引 `crypto` 包，或复用宿主已有的 Rust 服务。
 
-### ③ 为什么选 sidecar 而不是内联宿主
-1. **可逆**（铁律 10）：删 sidecar 即回原状，宿主主代码零污染。
-2. 复用已验证的 Node 运行时（QuickJS 侧另说）。
-3. 便于独立测试与独立升级。
-
-### ④ 未做
-限流（设备级令牌桶）、审计日志、与 EchoMusic 插件实际对接、promote 到 `main-code/`。
+### ⑤ 待办
+- A4：接入 `player_provider`（15 处 `getSongUrlWithFallback` 调用点包装）
+- A5：Dart 侧健康度与熔断（规则对齐 sidecar）
+- crypto 桥补齐（决定社区源可用率）

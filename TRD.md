@@ -752,3 +752,62 @@ source_health(provider_id TEXT, platform TEXT, window_start INT, ok INT, fail IN
 | 桌面/主屏小组件 | 只显示"当前播放的歌"（不区分来源）；不显示洛林标签 |
 | 快捷操作（长按图标） | 沿用宿主现有项，不新增源相关项 |
 | 输出设备切换（蓝牙/USB DAC 插拔） | 继续原源，不重试主源（与音频焦点策略一致）；切换期间不触发补足 |
+
+---
+
+## 37. Android 端接入设计（v0.1.0）
+### 37.1 环境现状（已核实）
+| 项 | 状态 |
+|---|---|
+| Android SDK | ✅ `E:\Program Files\Android\SDK`（platforms 34~37、build-tools 34~37、NDK 26.1） |
+| adb 设备 | ✅ **真机已连接**（`adb devices` → 1 台 device 状态） |
+| Java | ✅ 21 |
+| Flutter/Dart | ❌ 缺失 → 安装 `flutter 3.50.0`（Dart 3.14，满足 md3 的 `sdk: ^3.12.0`） |
+
+### 37.2 挂载点（已定位）
+md3 的在线歌曲取链集中在 `KugouApiClient().getSongUrlWithFallback(...)`，**全库 15 处调用**（`player_provider.dart` 14 处 + `dlna_provider.dart` 1 处）。
+`_resolvePlaybackUrlImpl` 对在线歌曲直接返回 `song.url`（不再取链），说明**取链发生在更早**。
+
+**最小侵入方案**：新增一个包装函数，把 15 处调用点机械替换：
+
+```dart
+// main-code/android/lib/services/lin/lin_url_resolver.dart
+Future<KugouPlayUrl?> resolveWithLinFallback(Song song, {required String quality}) async {
+  final primary = await KugouApiClient().getSongUrlWithFallback(...);
+  if (primary != null && primary.url.isNotEmpty) return primary;
+  return LinResolver.instance.resolve(song, quality: quality); // 洛林补足
+}
+```
+
+### 37.3 运行时：隐藏 WebView 承载社区源脚本
+md3 已依赖 `webview_flutter: ^4.10.0`（当前用于签到验证码），可直接复用。
+```
+Flutter (Dart)
+  ├─ LinRuntime：管理隐藏 WebView，加载 assets/lin/runtime.html
+  │    ├─ JS 侧实现 lx.*（on/send/request/utils.crypto 等）
+  │    ├─ 注入社区源脚本（本地缓存）
+  │    └─ lx.request → JavaScriptChannel → **Dart http 代发**（绕开 WebView CORS）
+  └─ LinResolver：对 player_provider 暴露的取链接口
+```
+要点：
+1. **CORS**：不能依赖 WebView 直接 fetch；一律走 Dart 桥。
+2. crypto/zlib：WebView 有 WebCrypto；zlib 用纯 JS 实现（源脚本多用 inflate）。
+3. 脚本缓存：与 sidecar 同语义（URL 清单 → 拉取 → 9MB 上限 → `/* */` 头部校验 → 落地）。
+4. 生命周期：WebView 常驻（随播放器 service），被系统回收后重建并重放 inited。
+
+### 37.4 分阶段（每阶段可验收）
+| 阶段 | 内容 | 验收 |
+|---|---|---|
+| A1 | Flutter 安装 + `flutter pub get` + 构建 APK | 真机安装并启动 |
+| A2 | 隐藏 WebView 跑通：加载 fixture 源 → inited | 日志显示声明能力 |
+| A3 | 取链打通：脚本 → Dart 桥 http → 返回 URL | 拿到真实直链 |
+| A4 | 接入 `player_provider`（15 处包装替换） | 主源失败时自动补足播放 |
+| A5 | 健康度与熔断（Dart 版，规则对齐 sidecar） | 坏源被跳过 |
+
+### 37.5 风险
+| 风险 | 说明 |
+|---|---|
+| WebView 内存常驻 | Android 上约数十 MB；需在低内存设备降级 |
+| 后台存活 | WebView 可能被回收 → 需重建 + 状态重放 |
+| 源脚本兼容 | 依赖 `lx.version='2.0.0'`，个别脚本要求更高版本 |
+| 构建复杂度 | md3 含 Rust 子服务（`libkugou_server.so`）+ `third_party/just_audio`，构建链较重 |
