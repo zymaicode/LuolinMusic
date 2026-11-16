@@ -56,7 +56,7 @@
 | 端 | 宿主 | 说明 |
 |---|---|---|
 | Windows | **Node**（EchoMusic 主进程 + 独立 child_process） | 零 shim 成本；child_process 隔离崩溃、可单独重启 |
-| Android | **Rust 侧车内嵌 QuickJS**（rquickjs） | 复用现有 `libkugou_server` 形态，新增 `/lx/*` 路由；polyfill 与 crypto 可由 Rust 侧以原生 crate 桥接 |
+| Android | **隐藏 WebView 承载**（webview_flutter） | ~~原定 Rust 侧车内嵌 QuickJS~~（2026-11-16 改，决策 R36）。WebView 能直接跑通第三方落雪脚本，**musicSdk 源码零改动**（铁律 8）；CORS 由 Dart 侧 fetch 桥绕开。详见 §37 |
 
 ### 3.4 待实测假设（P1 首要任务）
 - **kg hash 是否跨接口通用**：LX kg 走 `gateway.kugou.com/v3/album_audio/audio`（传 hashs），md3 走 `/song/url`（传 hash）。
@@ -155,7 +155,7 @@ cloud_op(
 | P0 | 正在播放 / 用户显式点击 | 800ms 硬超时 |
 | P1 | 搜索结果（top 10~20 预探测，暂定） | 后台 |
 | P2 | 歌单页当前视口成员 | 后台低优先级 |
-| P3 | 歌单定期巡检（读取"自动替换开关"状态，关闭则降频） | 空闲限速 |
+| P3 | 歌单定期巡检（读取"双源并列展示开关"状态，关闭则降频） | 空闲限速 |
 叠加**源级限速（QPS/并发）**——健康度决定"该不该探"，限速决定"现在能不能探"，两者正交。
 
 > **预算口径修正（R30，实测）**：`800ms` 只适用于**起播**（拿到 URL 后加载首帧），**不适用于取链**。
@@ -241,7 +241,7 @@ main-code/governance/                 ← 候选池/健康度/探测调度
 | Android God object（player_provider.dart 357KB / full_player.dart 279KB） | 改动风险 | 只在恢复骨架处动，禁止深入内部 |
 | shim 契约漂移 | 编译失败 | 显式失败设计；上游变更登记 |
 | 账号风控（本产品请求过多） | 波及用户真实账号 | 限速 + 熔断 + 刹车 + 全局预算 |
-| QuickJS polyfill 不全 | 部分源失败 | P1 逐源验证；crypto 走 Rust 原生桥 |
+| ~~QuickJS polyfill 不全~~ → **WebView 缺 Web API** | 部分源失败 | 已实测：真机 WebView 104 缺 `AbortSignal.any`(需116+)；已加垫片。清单见 §37.6 |
 | 磁盘/工具链（Flutter 未安装；剩余 23.1GB） | 构建受阻 | 先装 Flutter SDK；预留磁盘或换盘 |
 
 ---
@@ -439,7 +439,7 @@ SourceProvider {
 | 项 | 规则 |
 |---|---|
 | 导入方式 | URL（落雪音源链接）／本地文件；导入前校验结构 |
-| 执行环境 | 隔离运行时（Android: QuickJS 独立 realm；Windows: 独立 worker/child_process），**无文件系统、无原生桥、无宿主 API** |
+| 执行环境 | 隔离运行时（**Android: 隐藏 WebView**（R36）；Windows: 独立 worker/child_process），**无文件系统、无原生桥、无宿主 API**。网络一律经 Dart/主进程桥代发 |
 | 网络 | 仅允许 HTTPS 出站，走宿主的请求代理（可审计、可限速），禁止访问 127.0.0.1 与内网段 |
 | 元信息 | 必须声明 `apiVersion`；缺失或低于最低版本则拒绝并提示 |
 | 沙箱宽限期 | 单次调用超时（如 10s）+ 内存上限 + 调用频率上限，超限熔断 |
@@ -580,7 +580,16 @@ lx.on('request', async ({ source, action, info }) => {
 
 ### 23.3 渲染与预算
 - 两源结果**谁先回谁先渲染**，另一源结果到达后插入到对应排序位（列表做稳定动画，不整页跳动）。
-- 单源搜索超时 1.5s 即放弃该源；**放弃只影响该源**，另一源结果照常展示。
+- 单源搜索预算 **6s**（2026-11-16 实测校准）。超时即放弃该源；
+  **放弃只影响该源**，另一源结果照常展示。
+
+  > 数值来源（真机实测，非估算）：初版设 1.5s → Android WebView 冷启动
+  > （载入 runtime.html + 304KB musicSdk bundle + 依赖打桩）本身就要 ~1.5s，
+  > 导致**首次搜索必定超时**。真机日志：`kg 超时 / kw 超时 / tx 超时 / mg 超时`，
+  > 耗时全部卡在 1611~1801ms。放宽到 6s 后实测 284~889ms 全部成功。
+  >
+  > 预算放宽**不影响首屏体验**：洛林搜索是 `unawaited()` 并发 + 晚到追加，
+  > 不阻塞酷狗结果渲染（见 §23.1）。
 - 全部请求并入**设备级全局令牌桶**；多设备同账号加 0~800ms 随机抖动错峰。
 
 ### 23.4 取链条目级扇出（用户点某一条之后）
@@ -768,7 +777,7 @@ source_health(provider_id TEXT, platform TEXT, window_start INT, ok INT, fail IN
 ### 37.1 环境现状（已核实）
 | 项 | 状态 |
 |---|---|
-| Android SDK | ✅ `E:\Program Files\Android\SDK`（platforms 34~37、build-tools 34~37、NDK 26.1） |
+| Android SDK | ✅ 实际使用 **`E:\AndroidSDK`**（junction 到原路径） |
 | adb 设备 | ✅ **真机已连接**（`adb devices` → 1 台 device 状态） |
 | Java | ✅ 21 |
 | Flutter/Dart | ✅ `flutter 3.50.0`（Dart 3.14）装于 `E:\dev\flutter` |
@@ -778,6 +787,11 @@ source_health(provider_id TEXT, platform TEXT, window_start INT, ok INT, fail IN
 | JAVA_HOME | ✅ `C:\Program Files\Java\latest\jdk-21`（指向 jdk-21 子目录，不是 latest 根） |
 | 镜像变量 | ✅ `FLUTTER_STORAGE_BASE_URL=https://storage.flutter-io.cn`、`PUB_HOSTED_URL=https://pub.flutter-io.cn` |
 | 构建命令 | `flutter build apk --debug --flavor lite`（lite 免 `mss-model.tflite`） |
+
+**SDK 路径说明（必需，否则构建必失败）**：
+原路径 `E:\Program Files\Android\SDK` **含空格**，Gradle/CMake 会解析出错。
+已建目录联接：`mklink /J E:\AndroidSDK "E:\Program Files\Android\SDK"`，
+所有构建脚本统一用 `ANDROID_HOME=E:\AndroidSDK` / `ANDROID_SDK_ROOT=E:\AndroidSDK`。
 
 ### 37.2 挂载点（已定位）
 md3 的在线歌曲取链集中在 `KugouApiClient().getSongUrlWithFallback(...)`，**全库 15 处调用**（`player_provider.dart` 14 处 + `dlna_provider.dart` 1 处）。
