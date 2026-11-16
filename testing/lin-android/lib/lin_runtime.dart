@@ -241,7 +241,8 @@ class LinRuntime {
       // 之前按 content-type 二选一，导致 bundle 的 arrayBuffer() 永远为空。
       return jsonEncode({
         'statusCode': resp.statusCode,
-        'statusMessage': resp.reasonPhrase ?? '',
+        // reasonPhrase 在 dart:io 中是非空 String，无需 ?? ''（原先多余）
+        'statusMessage': resp.reasonPhrase,
         'headers': respHeaders,
         'bytes': respBytes.length,
         'body': utf8.decode(respBytes, allowMalformed: true),

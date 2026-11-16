@@ -15,6 +15,7 @@ import 'package:flutter/services.dart' show rootBundle;
 
 import '../../services/kugou_api/kugou_endpoints.dart';
 import '../../services/lin/lin_runtime.dart';
+import '../../services/lin/luolin_search_service.dart';
 import '../../services/lin/luolin_source_service.dart';
 
 class LinSelfCheckPage extends StatefulWidget {
@@ -220,6 +221,23 @@ lx.on('request', async function (req) {
         final sr = await LinRuntime.instance.search(p, '晴天', limit: 2);
         _log('  ' + p + ' => ' + sw.elapsedMilliseconds.toString() + 'ms ' + sr.toString());
       }
+      // ---- 步骤 11：并列搜索服务（A-3 核心，与搜索页同一条代码路径） ----
+      _log('步骤 11：并列搜索（洛林源）…');
+      try {
+        final songs = await LuolinSearchService.instance.searchAll('晴天');
+        _log('  并列结果 => ${songs.length} 条');
+        for (final s in songs.take(4)) {
+          _log('    · ${s.title} - ${s.artist} | sourceTag=${s.sourceTag}');
+        }
+        final tagged = songs.where((s) => s.sourceTag != null).length;
+        _log('  带 sourceTag 的条目: $tagged / ${songs.length}'
+            '（必须全部带，否则 UI 无法如实标源）');
+        _log('  各平台耗时: ${LuolinSearchService.instance.lastLatencyMs}');
+        _log('  各平台错误: ${LuolinSearchService.instance.lastErrors}');
+      } catch (e) {
+        _log('  并列搜索异常: $e');
+      }
+
       // ---- 步骤 10：纯 Dart HttpClient 出网（排除 WebView 因素） ----
       _log('步骤 10：Dart HttpClient 直连验证…');
       try {
