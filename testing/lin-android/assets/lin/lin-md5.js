@@ -81,3 +81,6 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = exported;
   global.__linMd5 = exported;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
+if (typeof window !== 'undefined' && window.__linMd5 == null) {
+  window.__linMd5 = { md5: md5 };
+}

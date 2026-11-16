@@ -1,0 +1,11 @@
+import { readFileSync } from 'node:fs'
+const src = readFileSync('./assets/lin/musicsdk-shim/aes.js', 'utf8')
+const m = await import('data:text/javascript;base64,' + Buffer.from(src).toString('base64'))
+const key = new Uint8Array(16).fill(7)
+const pt = new Uint8Array(16).fill(0).map((_, i) => i * 3)
+const ct = m.aesEcbEncrypt(pt, key)
+const back = m.aesEcbDecrypt(ct, key)
+console.log('pt  :', Buffer.from(pt).toString('hex'))
+console.log('ct  :', Buffer.from(ct).toString('hex'))
+console.log('back:', Buffer.from(back).toString('hex'))
+console.log('roundtrip ok:', Buffer.from(back).equals(Buffer.from(pt)))

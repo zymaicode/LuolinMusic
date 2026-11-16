@@ -88,7 +88,18 @@ initialRoute: const bool.fromEnvironment('LUOLIN_SELFCHECK', defaultValue: true)
 ### 8.4 `lib/modules/search/search_page.dart`
 - 搜索框 `trailing` 增加"洛林音源"图标按钮 → `pushNamed('/lin_sources')`
 
-### 8.5 `pubspec.yaml` 依赖
+### 8.5 `pubspec.yaml` assets（R35 后新增）
+```yaml
+assets:
+  - assets/lin/
+  - assets/lin/sources/          # 内置/示例音源脚本
+  - assets/lin/musicsdk-shim/    # Node API 打桩（漏注册会导致 aes.js 不进 APK）
+```
+
+### 8.6 `lib/modules/settings/settings_page.dart`
+- **已撤销**音源池二级入口（违反 F-026「独立一等公民」）。
+
+### 8.7 `pubspec.yaml` 依赖
 - 新增 `file_picker: ^13.3.3`（导入本地 .js）
 - 已有 `path_provider` / `shared_preferences` 用于源文件存储与顺序/启停持久化
 
@@ -122,3 +133,32 @@ Copy-Item -Force testing/lin-android/lib/lin_selfcheck_page.dart  testing/androi
 | `packages/flutter_tools/gradle/settings.gradle.kts` | `FAIL_ON_PROJECT_REPOS` → `PREFER_PROJECT` | 插件模块各自声明仓库会冲突 |
 
 > ⚠️ 改 SDK 文件不可版本化，升级 Flutter 会丢失，需重做。
+
+---
+
+## Android 运行时资产（testing/lin-android/assets/lin/）
+
+| 文件 | 作用 | 体积 |
+|---|---|---|
+| `lin-runtime.js` | 纯 JS 版 lx.*（含 inflate + 老 WebView 垫片） | 18 KB |
+| `runtime.html` | WebView 承载页（callId 双通道 + Dart fetch 桥） | 15 KB |
+| `lin-md5.js` | 纯 JS 同步 MD5 | 3.3 KB |
+| `lin-sha.js` | 纯 JS SHA-1/SHA-256 | 5.4 KB |
+| `lin-buffer.js` | 最小 Buffer（base64/hex/concat） | 4.2 KB |
+| `musicsdk.bundle.js` | **落雪 musicSdk 单文件 IIFE（源码零改动）** | 304 KB |
+| `musicsdk-shim/{crypto,zlib,dns,lyric-utils-kg}.js` | Node API 打桩 | 共 11 KB |
+| `sources/*.js` | 音源脚本 | — |
+
+**musicsdk.bundle.js 由 `toolchain/bundler` 生成**，不要手改：
+```powershell
+cd toolchain/bundler && node bundle-musicsdk.js
+```
+
+## 调试：USB 数据线供网
+
+手机无 WiFi 时可用数据线借电脑网络（详见 memory/errors/20261116-android-webview-network.md）：
+```powershell
+node toolchain/scripts/usb-net-proxy.mjs           # 1. 起代理
+adb reverse tcp:18080 tcp:18080                    # 2. 反向映射
+flutter build apk --dart-define=LUOLIN_PROXY=http://127.0.0.1:18080   # 3. 注入
+```

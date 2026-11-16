@@ -6,6 +6,9 @@
 //   3) 触发 inited，打印声明的能力
 //   4) 派发一次 musicUrl（fixture 内部会真实出网到酷狗搜索）
 // 所有结果通过 debugPrint 输出，可用 adb logcat -s flutter 观察。
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import 'package:flutter/services.dart' show rootBundle;
@@ -36,6 +39,10 @@ class _LinSelfCheckPageState extends State<LinSelfCheckPage> {
     try {
       _log('宿主 Rust 服务: ${KugouEndpoints.baseUrl}');
       LinRuntime.bindHostApi(KugouEndpoints.baseUrl);
+      // 调试：USB 供网时设代理（生产为空）
+      LinRuntime.debugProxyUrl =
+          const String.fromEnvironment('LUOLIN_PROXY', defaultValue: '');
+      _log('代理: ${LinRuntime.debugProxyUrl.isEmpty ? "未设置" : LinRuntime.debugProxyUrl}');
       _log('步骤 1/4：初始化运行时…');
       await LinRuntime.instance.ensureReady();
       _log('运行时就绪');
@@ -183,6 +190,39 @@ lx.on('request', async function (req) {
       _log('健康度: ok=${h.totalOk} fail=${h.totalFail} 连续失败=${h.consecutiveFails} 熔断=${h.isOpen}');
       svc.unregister('huibq-svc');
       _log('A4/R35 验证完成');
+
+      // ---- 步骤 9：musicSdk bundle（洛林搜索源） ----
+      _log('步骤 9：musicSdk bundle 搜索验证…');
+      final depRes = await LinRuntime.instance.checkDeps();
+      _log('依赖检查 => ' + depRes.toString());
+      // 诊断：JS 环境下取一次 kg 响应体，确认 Dart 返回的 body 可解析
+      final probe = await LinRuntime.instance.probeFetch(
+        'http://songsearch.kugou.com/song_search_v2?platform=AndroidFilter&iscorrection=1&keyword='
+        '${Uri.encodeComponent('晴天')}&hifiquality=0&pagesize=2&page=1',
+      );
+      _log('JS 侧 fetch 探针 => $probe');
+
+      for (final p in const ['kg', 'kw', 'tx', 'mg']) {
+        final sw = Stopwatch()..start();
+        final sr = await LinRuntime.instance.search(p, '晴天', limit: 2);
+        _log('  ' + p + ' => ' + sw.elapsedMilliseconds.toString() + 'ms ' + sr.toString());
+      }
+      // ---- 步骤 10：纯 Dart HttpClient 出网（排除 WebView 因素） ----
+      _log('步骤 10：Dart HttpClient 直连验证…');
+      try {
+        final c = HttpClient()..connectionTimeout = const Duration(seconds: 8);
+        if (LinRuntime.debugProxyUrl.isNotEmpty) {
+          final px = Uri.parse(LinRuntime.debugProxyUrl);
+          c.findProxy = (uri) => 'PROXY ${px.host}:${px.port}';
+        }
+        final req = await c.getUrl(Uri.parse('http://songsearch.kugou.com/song_search_v2?platform=AndroidFilter&keyword=%E6%99%B4%E5%A4%A9&pagesize=1&page=1'));
+        final res = await req.close();
+        final body = await res.transform(const Utf8Decoder(allowMalformed: true)).join();
+        _log('  Dart 直连 kg => HTTP ' + res.statusCode.toString() + ' body=' + body.length.toString() + 'B');
+        c.close(force: true);
+      } catch (e) {
+        _log('  Dart 直连 kg 失败: ' + e.toString());
+      }
 
       await sub.cancel();
       _log('完成');

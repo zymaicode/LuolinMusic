@@ -116,6 +116,10 @@ class LinRuntime {
     }
   }
 
+  /// 调试用 HTTP 代理（USB 供网时有值，形如 'http://127.0.0.1:18080'）。
+  /// 生产环境为空，不产生任何额外行为。
+  static String debugProxyUrl = '';
+
   /// 宿主 Rust 服务地址。直接复用宿主的 [KugouEndpoints.baseUrl]
   /// （md3 在启动后把随机端口写入该静态字段），不额外引入配置。
   static String kugouApiBaseUrl = '';
@@ -130,6 +134,19 @@ class LinRuntime {
     switch (kind) {
       case 'http':
         return _bridgeHttp(args?.toString() ?? '{}');
+      case 'fetch': {
+        final payload = args?.toString() ?? '{}';
+        debugPrint('[LinRuntime] fetch -> ' + payload.substring(0, payload.length.clamp(0, 100)));
+        try {
+          final out = await _bridgeHttp(payload);
+          debugPrint('[LinRuntime] fetch <- ' + out.substring(0, out.length.clamp(0, 150)));
+          return out;
+        } catch (e, st) {
+          debugPrint('[LinRuntime] fetch !! $e');
+          debugPrint('$st'.substring(0, 200));
+          rethrow;
+        }
+      }
       case 'md5':
         return _cryptoOp('md5', data: args?.toString() ?? '');
       case 'aesEncrypt':
@@ -194,6 +211,11 @@ class LinRuntime {
     }
 
     final client = HttpClient()..connectionTimeout = Duration(milliseconds: timeoutMs);
+    if (debugProxyUrl.isNotEmpty) {
+      final proxy = Uri.parse(debugProxyUrl);
+      client.findProxy = (uri) => 'PROXY ${proxy.host}:${proxy.port}';
+      debugPrint('[LinRuntime] using proxy $debugProxyUrl for $url');
+    }
     try {
       final uri = Uri.parse(url);
       final req = await client.openUrl(method, uri).timeout(Duration(milliseconds: timeoutMs));
@@ -213,12 +235,17 @@ class LinRuntime {
       final respBytes = await resp.fold<List<int>>(<int>[], (p, e) => p..addAll(e));
       final respHeaders = <String, String>{};
       resp.headers.forEach((name, values) => respHeaders[name] = values.join(', '));
+      // 两条**同时**返回：
+      //   body        文本（.text()/.json() 用）
+      //   bodyBase64  原始字节（musicSdk 走 Buffer.from(await res.arrayBuffer())，必须有）
+      // 之前按 content-type 二选一，导致 bundle 的 arrayBuffer() 永远为空。
       return jsonEncode({
         'statusCode': resp.statusCode,
         'statusMessage': resp.reasonPhrase ?? '',
         'headers': respHeaders,
         'bytes': respBytes.length,
         'body': utf8.decode(respBytes, allowMalformed: true),
+        'bodyBase64': base64Encode(respBytes),
       });
     } finally {
       client.close(force: true);
@@ -258,6 +285,33 @@ class LinRuntime {
 
   Future<Map<String, dynamic>> dispatch(String id, Map<String, dynamic> msg) =>
       _call('__linDispatch(${jsonEncode(id)}, ${jsonEncode(jsonEncode(msg))}, __CALLID__)');
+
+
+  /// 诊断：在 JS 环境里发一次 fetch 并回传响应体头部。
+  Future<Map<String, dynamic>> probeFetch(String url) =>
+      _call('__linProbeFetch(' + jsonEncode(url) + ', __CALLID__)');
+
+  /// 检查 musicSdk bundle 的依赖是否齐全（Buffer/hash/zlib/aes/sdk）。
+  Future<Map<String, dynamic>> checkDeps() =>
+      _call('__linCheckDeps(__CALLID__)');
+
+  /// 调用洛林搜索源（musicSdk bundle）。
+  ///
+  /// 这是「双源同级并列」中洛林那一半：与酷狗搜索**并发**调用，
+  /// 结果由调用方并列合并，不做替换、不做去重（决策 R35 / PRD §4.1）。
+  Future<Map<String, dynamic>> search(
+    String platform,
+    String keyword, {
+    int page = 1,
+    int limit = 30,
+  }) =>
+      _call(
+        '__linSearch(' +
+            jsonEncode(platform) + ', ' +
+            jsonEncode(keyword) + ', ' +
+            page.toString() + ', ' +
+            limit.toString() + ', __CALLID__)',
+      );
 
   Future<void> dispose() async {
     _controller = null;

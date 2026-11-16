@@ -17,6 +17,32 @@
 (function (global) {
   'use strict';
 
+  // ---- 老版 WebView 兼容垫片 ----
+  // AbortSignal.any 需要 Chrome 116+；真机 WebView 104 没有。
+  // musicSdk 的 request.js 用它合并多个取消信号，缺失会导致取链/搜索直接抛错。
+  if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.any !== 'function') {
+    AbortSignal.any = function (signals) {
+      const ctrl = new AbortController();
+      const list = Array.prototype.slice.call(signals || []);
+      for (const s of list) {
+        if (!s) continue;
+        if (s.aborted) { ctrl.abort(s.reason); return ctrl.signal; }
+        s.addEventListener('abort', function () { ctrl.abort(s.reason); }, { once: true });
+      }
+      return ctrl.signal;
+    };
+  }
+  // AbortSignal.timeout 需要 Chrome 103+；一并兜底
+  if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout !== 'function') {
+    AbortSignal.timeout = function (ms) {
+      const ctrl = new AbortController();
+      setTimeout(function () {
+        try { ctrl.abort(new DOMException('TimeoutError', 'TimeoutError')); } catch (e) { ctrl.abort(); }
+      }, ms);
+      return ctrl.signal;
+    };
+  }
+
   var EVENT_NAMES = { request: 'request', inited: 'inited', updateAlert: 'updateAlert' };
   var ALL_SOURCES = ['kw', 'kg', 'tx', 'wy', 'mg', 'local'];
   var SUPPORT_QUALITYS = {
@@ -372,4 +398,5 @@
   var exported = { createLx: createLx, inflate: inflate, inflateRaw: inflateRaw, b64encode: b64encode, b64decode: b64decode, EVENT_NAMES: EVENT_NAMES };
   if (typeof module !== 'undefined' && module.exports) module.exports = exported;
   global.__linRuntime = exported;
+  global.__linZlib = exported; // bundle 里的 zlib shim 用 __linZlib
 })(typeof globalThis !== 'undefined' ? globalThis : this);
