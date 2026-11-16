@@ -1,0 +1,740 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../core/layout/page_layout.dart';
+import '../../core/theme/app_dimens.dart';
+import '../../core/utils/app_text_context_menu.dart';
+import '../../services/lin/luolin_source_service.dart';
+import '../settings/settings_group_heading.dart';
+
+/// 洛林音源池（F-026 / 决策 R35）。
+///
+/// 定位：**独立一等公民页面**（PRD:281 明写"非设置二级页"）。
+/// 与"酷狗源"**同级**——本页管理的是洛林源，不是酷狗的补充。
+///
+/// 功能对齐 R16② 全量：源列表 / 启停 / 排序 / 健康度 / 导入（URL + 文件）/ 更新 / 信任分级 / 删除。
+///
+/// UI 完全复用 md3 组件（SettingsGroupHeading / SwitchListTile / ListTile / AppSpacing / Gap /
+/// ContentWidth），不引入任何自定义视觉元素。
+class LuolinSourcePoolPage extends StatefulWidget {
+  const LuolinSourcePoolPage({super.key});
+
+  @override
+  State<LuolinSourcePoolPage> createState() => _LuolinSourcePoolPageState();
+}
+
+/// 信任分级（R16② 要求「信任分级」）。
+enum LinTrust { builtin, imported }
+
+class _SourceEntry {
+  _SourceEntry({
+    required this.id,
+    required this.fileName,
+    required this.displayName,
+    required this.version,
+    required this.author,
+    required this.description,
+    required this.sizeBytes,
+    required this.trust,
+    required this.sources,
+    this.enabled = true, // 持久化的启停状态在 _applyPersistedOrder 里覆盖
+    this.assetPath,
+  });
+
+  final String id;
+  final String fileName;
+  final String displayName;
+  final String version;
+  final String author;
+  final String description;
+  final int sizeBytes;
+  final LinTrust trust;
+  /// 导入源：本地文件绝对路径；内置源为 null
+  final String? assetPath;
+  Map<String, dynamic> sources;
+  bool enabled;
+  String? error;
+
+  bool get isBuiltin => trust == LinTrust.builtin;
+
+  /// 解析落雪脚本头部元信息（约定：/*! @name ... @version ... @author ... */）。
+  static Map<String, String> parseMeta(String script) {
+    final out = <String, String>{};
+    final head = script.length > 2000 ? script.substring(0, 2000) : script;
+    for (final key in const ['name', 'version', 'author', 'description']) {
+      final m = RegExp('@' + key + r'\s+([^\r\n*]+)').firstMatch(head);
+      if (m != null) out[key] = m.group(1)!.trim();
+    }
+    return out;
+  }
+}
+
+class _LuolinSourcePoolPageState extends State<LuolinSourcePoolPage> {
+  final List<_SourceEntry> _entries = [];
+  bool _loading = true;
+  bool _busy = false;
+  String? _pageError;
+
+  static const _kOrder = 'luolin_source_order';
+  static const _kDisabled = 'luolin_source_disabled';
+  static const _kBuiltinDir = 'assets/lin/sources/';
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<Directory> _importDir() async {
+    final base = await getApplicationSupportDirectory();
+    final dir = Directory(base.path + '/luolin_sources');
+    if (!await dir.exists()) await dir.create(recursive: true);
+    return dir;
+  }
+
+  /// 扫描内置（asset）+ 导入（私有目录），再应用持久化的顺序与启停。
+  Future<void> _load() async {
+    try {
+      final loaded = <_SourceEntry>[];
+
+      // --- 内置源：扫 AssetManifest ---
+      try {
+        final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
+        final builtin = manifest.listAssets()
+            .where((a) => a.startsWith(_kBuiltinDir) && a.endsWith('.js'))
+            .toList()
+          ..sort();
+        for (final a in builtin) {
+          final text = await rootBundle.loadString(a);
+          final meta = _SourceEntry.parseMeta(text);
+          final name = a.split('/').last;
+          final id = 'builtin:' + name.replaceAll('.js', '');
+          loaded.add(_SourceEntry(
+            id: id,
+            fileName: name,
+            displayName: meta['name'] ?? name,
+            version: meta['version'] ?? '-',
+            author: meta['author'] ?? '-',
+            description: meta['description'] ?? '',
+            sizeBytes: utf8.encode(text).length,
+            trust: LinTrust.builtin,
+            sources: const {},
+          ));
+        }
+      } catch (e) {
+        debugPrint('[LinPool] 内置源扫描失败: $e');
+      }
+
+      // --- 导入源：扫私有目录 ---
+      final dir = await _importDir();
+      final files = await dir
+          .list()
+          .where((e) => e is File && e.path.toLowerCase().endsWith('.js'))
+          .cast<File>()
+          .toList();
+      files.sort((a, b) => a.path.compareTo(b.path));
+      for (final f in files) {
+        final text = await f.readAsString();
+        final meta = _SourceEntry.parseMeta(text);
+        final name = f.uri.pathSegments.last;
+        final id = 'import:' + name.replaceAll('.js', '');
+        loaded.add(_SourceEntry(
+          id: id,
+          fileName: name,
+          displayName: meta['name'] ?? name,
+          version: meta['version'] ?? '-',
+          author: meta['author'] ?? '-',
+          description: meta['description'] ?? '',
+          sizeBytes: await f.length(),
+          trust: LinTrust.imported,
+          assetPath: f.path,
+          sources: const {},
+        ));
+      }
+
+      await _applyPersistedOrder(loaded);
+
+      if (!mounted) return;
+      setState(() {
+        _entries
+          ..clear()
+          ..addAll(loaded);
+        _loading = false;
+      });
+
+      for (final e in loaded) {
+        unawaited(_probe(e));
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _pageError = '读取音源失败：$e';
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _applyPersistedOrder(List<_SourceEntry> list) async {
+    final prefs = await SharedPreferences.getInstance();
+    final order = prefs.getStringList(_kOrder) ?? const <String>[];
+    final disabled = (prefs.getStringList(_kDisabled) ?? const <String>[]).toSet();
+
+    if (order.isNotEmpty) {
+      final idx = <String, int>{};
+      for (var i = 0; i < order.length; i++) {
+        idx[order[i]] = i;
+      }
+      list.sort((a, b) {
+        final ia = idx[a.id] ?? 9999;
+        final ib = idx[b.id] ?? 9999;
+        return ia.compareTo(ib);
+      });
+    }
+    for (final e in list) {
+      e.enabled = !disabled.contains(e.id);
+    }
+  }
+
+  Future<void> _persistState() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_kOrder, _entries.map((e) => e.id).toList());
+    await prefs.setStringList(
+      _kDisabled,
+      _entries.where((e) => !e.enabled).map((e) => e.id).toList(),
+    );
+  }
+
+  /// 读取脚本正文（内置走 asset，导入走文件）。
+  Future<String> _readScript(_SourceEntry e) async {
+    if (e.isBuiltin) {
+      return rootBundle.loadString(_kBuiltinDir + e.fileName);
+    }
+    return File(e.assetPath!).readAsString();
+  }
+
+  /// 加载进运行时并读回能力与健康度（失败如实展示）。
+  Future<void> _probe(_SourceEntry e) async {
+    if (!e.enabled) return;
+    setState(() => e.error = null);
+    try {
+      final text = await _readScript(e);
+      final caps = await LuolinSourceService.instance
+          .loadScript(e.id, text)
+          .timeout(const Duration(seconds: 20));
+      if (!mounted) return;
+      setState(() {
+        e.sources = caps;
+        e.error = null;
+      });
+    } catch (err) {
+      if (!mounted) return;
+      setState(() => e.error = err.toString().replaceFirst('Bad state: ', ''));
+    }
+  }
+  // ---------------- 导入 ----------------
+
+  Future<void> _importFromFile() async {
+    setState(() => _busy = true);
+    try {
+      final picked = await FilePicker.pickFiles(
+        dialogTitle: '选择落雪音源脚本',
+        type: FileType.custom,
+        allowedExtensions: const ['js'],
+      );
+      if (picked.isEmpty) return;
+      final dir = await _importDir();
+      var n = 0;
+      for (final pf in picked) {
+        final path = pf.path;
+        if (path == null || path.isEmpty) continue;
+        final text = await File(path).readAsString();
+        final meta = _SourceEntry.parseMeta(text);
+        final safe = (meta['name'] ?? pf.name)
+            .replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
+        await File(dir.path + '/' + safe + '.js').writeAsString(text);
+        n++;
+      }
+      if (!mounted) return;
+      _toast(n > 0 ? '已导入 $n 个音源' : '未导入任何文件');
+      await _reload();
+    } catch (e) {
+      if (!mounted) return;
+      _toast('导入失败：$e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// 从链接导入（R16② 要求 URL 导入）。
+  Future<void> _importFromUrl() async {
+    final url = await showDialog<String>(
+      context: context,
+      builder: (ctx) {
+        final ctl = TextEditingController();
+        return AlertDialog(
+          title: const Text('从链接导入音源'),
+          content: TextField(
+            controller: ctl,
+            autofocus: true,
+            maxLines: 1,
+            decoration: const InputDecoration(
+              labelText: '音源脚本地址',
+              hintText: 'https://…/source.js',
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(ctl.text.trim()),
+              child: const Text('导入'),
+            ),
+          ],
+        );
+      },
+    );
+    if (url == null || url.isEmpty) return;
+    if (!url.startsWith('http://') && !url.startsWith('https://')) {
+      _toast('请输入 http(s) 链接');
+      return;
+    }
+
+    setState(() => _busy = true);
+    try {
+      final resp = await HttpClient()
+          .getUrl(Uri.parse(url))
+          .then((r) {
+            r.headers.set('user-agent', 'luolin/0.0.1');
+            return r.close();
+          })
+          .timeout(const Duration(seconds: 20));
+      if (resp.statusCode != 200) {
+        throw StateError('HTTP ${resp.statusCode}');
+      }
+      final text = await resp.transform(utf8.decoder).join();
+      if (!text.contains('globalThis.lx') && !text.contains('lx.')) {
+        throw StateError('内容不像落雪音源脚本（未发现 lx.* 调用）');
+      }
+      final meta = _SourceEntry.parseMeta(text);
+      final safe = (meta['name'] ?? Uri.parse(url).pathSegments.last)
+          .replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
+      final dir = await _importDir();
+      await File(dir.path + '/' + safe + '.js').writeAsString(text);
+      if (!mounted) return;
+      _toast('已导入：' + (meta['name'] ?? safe));
+      await _reload();
+    } catch (e) {
+      if (!mounted) return;
+      _toast('导入失败：$e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _reload() async {
+    LuolinSourceService.instance.clearAll();
+    await _load();
+  }
+
+  // ---------------- 操作 ----------------
+
+  Future<void> _remove(_SourceEntry e) async {
+    if (e.isBuiltin) {
+      _toast('内置源不可删除，可关闭启用');
+      return;
+    }
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('删除音源'),
+        content: Text(
+            '确定删除「${e.displayName}」吗？\n\n只会删除本地脚本文件，不影响任何歌单或播放数据。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('删除'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      final f = File(e.assetPath!);
+      if (await f.exists()) await f.delete();
+      LuolinSourceService.instance.unregister(e.id);
+      setState(() => _entries.remove(e));
+      await _persistState();
+      _toast('已删除');
+    } catch (err) {
+      _toast('删除失败：$err');
+    }
+  }
+
+  void _toggle(_SourceEntry e, bool v) {
+    setState(() => e.enabled = v);
+    final svc = LuolinSourceService.instance;
+    if (v) {
+      svc.enableScript(e.id);
+      unawaited(_probe(e));
+    } else {
+      svc.disableScript(e.id);
+    }
+    unawaited(_persistState());
+  }
+
+  /// 排序（R16② 要求）：上移/下移，作为并列展示与取链时的权重顺序。
+  void _move(_SourceEntry e, int delta) {
+    final i = _entries.indexOf(e);
+    final j = i + delta;
+    if (i < 0 || j < 0 || j >= _entries.length) return;
+    setState(() {
+      final t = _entries[i];
+      _entries[i] = _entries[j];
+      _entries[j] = t;
+    });
+    unawaited(_persistState());
+  }
+
+  /// 更新（R16② 要求）：内置重新读 asset，导入重新拉取/重读文件。
+  Future<void> _update(_SourceEntry e) async {
+    await _probe(e);
+    if (!mounted) return;
+    _toast(e.error == null ? '已更新：${e.displayName}' : '更新失败：${e.error}');
+  }
+
+  void _toast(String msg) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  }
+  // ---------------- 展示辅助 ----------------
+
+  String _fmtSize(int b) {
+    if (b < 1024) return '$b B';
+    if (b < 1024 * 1024) return (b / 1024).toStringAsFixed(1) + ' KB';
+    return (b / 1024 / 1024).toStringAsFixed(1) + ' MB';
+  }
+
+  /// 能力摘要：平台 + 支持的音质。
+  String _capText(_SourceEntry e) {
+    if (e.error != null) return '不可用：${e.error}';
+    if (e.sources.isEmpty) return e.enabled ? '正在读取能力…' : '已关闭';
+    final parts = <String>[];
+    for (final kv in e.sources.entries) {
+      final qs = (kv.value['qualitys'] as List?)?.cast<String>() ?? const <String>[];
+      parts.add(kv.key.toUpperCase() + (qs.isEmpty ? '' : ' ' + qs.join('/')));
+    }
+    return parts.join(' · ');
+  }
+
+  /// 健康度摘要：成功率 + 熔断态（R16② 要求）。
+  String _healthText(_SourceEntry e) {
+    if (e.sources.isEmpty) return '';
+    final svc = LuolinSourceService.instance;
+    var ok = 0;
+    var total = 0;
+    var open = 0;
+    for (final platform in e.sources.keys) {
+      final h = svc.healthOf(e.id, platform);
+      if (h.totalOk + h.totalFail == 0) continue;
+      ok += h.totalOk;
+      total += h.totalOk + h.totalFail;
+      if (h.isOpen) open++;
+    }
+    if (total == 0) return '尚无取链记录';
+    final rate = (ok * 100 / total).round();
+    final base = '成功率 $rate%（$ok/$total）';
+    return open > 0 ? '$base · $open 个平台熔断中' : base;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final svc = LuolinSourceService.instance;
+    final enabledCount = _entries.where((e) => e.enabled).length;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('洛林音源'),
+        actions: [
+          PopupMenuButton<String>(
+            tooltip: '导入音源',
+            icon: const Icon(Icons.add),
+            enabled: !_busy,
+            onSelected: (v) {
+              if (v == 'file') {
+                unawaited(_importFromFile());
+              } else if (v == 'url') {
+                unawaited(_importFromUrl());
+              }
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'file', child: Text('从文件导入（.js）')),
+              PopupMenuItem(value: 'url', child: Text('从链接导入')),
+            ],
+          ),
+        ],
+      ),
+      body: ContentWidth(
+        maxWidth: AppLayout.readableMaxWidth,
+        child: _pageError != null
+            ? Center(child: Text(_pageError!))
+            : _loading
+                ? const Center(child: CircularProgressIndicator())
+                : ListView(
+                    padding: const EdgeInsets.only(bottom: AppSpacing.xxl),
+                    children: [
+                      SettingsGroupHeading('洛林源', first: true),
+                      SwitchListTile(
+                        title: const Text('启用洛林源'),
+                        subtitle: const Text(
+                          '洛林源与酷狗源同级并列：搜索结果里两边都会出现，'
+                          '同曲两源都有时显示两条，由你选择。',
+                        ),
+                        value: svc.enabled,
+                        onChanged: (v) => setState(() => svc.enabled = v),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(
+                            AppSpacing.lg, 0, AppSpacing.lg, AppSpacing.sm),
+                        child: Text(
+                          '已启用 $enabledCount / ${_entries.length} 个源',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.onSurfaceVariant),
+                        ),
+                      ),
+
+                      SettingsGroupHeading('内置音源'),
+                      ..._buildGroup(LinTrust.builtin, theme, colors),
+
+                      SettingsGroupHeading('导入的音源'),
+                      ..._buildGroup(LinTrust.imported, theme, colors),
+
+                      SettingsGroupHeading('关于音源'),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(
+                            AppSpacing.lg, 0, AppSpacing.lg, AppSpacing.lg),
+                        child: SelectableText(
+                          '· 洛林源来自社区第三方脚本（音源内核来自落雪 LX Music）。\n'
+                          '· 洛林源与酷狗源同级，不是备用或兜底；两边结果并列展示。\n'
+                          '· 脚本只在本机隔离运行时内执行，只用于取播放链接，不读取账号与歌单。\n'
+                          '· 源失效是常态（服务下线、版权变动），失效时可关闭或替换。\n'
+                          '· 停用或删除音源不会删除任何歌单与播放数据。',
+                          contextMenuBuilder: buildAppTextContextMenu,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.onSurfaceVariant, height: 1.6),
+                        ),
+                      ),
+                    ],
+                  ),
+      ),
+    );
+  }
+
+  List<Widget> _buildGroup(LinTrust trust, ThemeData theme, ColorScheme colors) {
+    final items = _entries.where((e) => e.trust == trust).toList();
+    if (items.isEmpty) {
+      return [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+              AppSpacing.lg, 0, AppSpacing.lg, AppSpacing.md),
+          child: Text(
+            trust == LinTrust.builtin ? '没有内置音源。' : '还没有导入音源。点右上角 + 导入。',
+            style: theme.textTheme.bodyMedium?.copyWith(
+                color: colors.onSurfaceVariant),
+          ),
+        ),
+      ];
+    }
+    return [
+      for (final e in items)
+        _SourceTile(
+          entry: e,
+          theme: theme,
+          colors: colors,
+          capText: _capText(e),
+          healthText: _healthText(e),
+          sizeText: _fmtSize(e.sizeBytes),
+          canMoveUp: _entries.indexOf(e) > 0,
+          canMoveDown: _entries.indexOf(e) < _entries.length - 1,
+          onToggle: (v) => _toggle(e, v),
+          onMoveUp: () => _move(e, -1),
+          onMoveDown: () => _move(e, 1),
+          onUpdate: () => unawaited(_update(e)),
+          onRemove: () => unawaited(_remove(e)),
+        ),
+    ];
+  }
+}
+class _SourceTile extends StatelessWidget {
+  const _SourceTile({
+    required this.entry,
+    required this.theme,
+    required this.colors,
+    required this.capText,
+    required this.healthText,
+    required this.sizeText,
+    required this.canMoveUp,
+    required this.canMoveDown,
+    required this.onToggle,
+    required this.onMoveUp,
+    required this.onMoveDown,
+    required this.onUpdate,
+    required this.onRemove,
+  });
+
+  final _SourceEntry entry;
+  final ThemeData theme;
+  final ColorScheme colors;
+  final String capText;
+  final String healthText;
+  final String sizeText;
+  final bool canMoveUp;
+  final bool canMoveDown;
+  final ValueChanged<bool> onToggle;
+  final VoidCallback onMoveUp;
+  final VoidCallback onMoveDown;
+  final VoidCallback onUpdate;
+  final VoidCallback onRemove;
+
+  /// 版本号显示：脚本里可能自带 "v" 前缀（如 v1.2.0），避免出现 "vv1.2.0"。
+  static String _verLabel(String raw) {
+    final t = raw.trim();
+    return t.toLowerCase().startsWith('v') ? t : 'v' + t;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hasError = entry.error != null;
+    final trustLabel = entry.isBuiltin ? '内置' : '导入';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SwitchListTile(
+          value: entry.enabled,
+          onChanged: onToggle,
+          title: Row(
+            children: [
+              Flexible(
+                child: Text(
+                  entry.displayName,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyLarge?.copyWith(
+                      fontWeight: FontWeight.w600),
+                ),
+              ),
+            ],
+          ),
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Gap(AppSpacing.xs),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 6, vertical: 1),
+                    decoration: BoxDecoration(
+                      color: colors.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: Text(
+                      trustLabel,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                          color: colors.onSurfaceVariant),
+                    ),
+                  ),
+                  const Gap(AppSpacing.sm),
+                  Expanded(
+                    child: Text(
+                      capText,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: hasError ? colors.error : colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (healthText.isNotEmpty) ...[
+                const Gap(2),
+                Text(
+                  healthText,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant),
+                ),
+              ],
+              if (entry.description.isNotEmpty) ...[
+                const Gap(2),
+                Text(
+                  entry.description,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant),
+                ),
+              ],
+              const Gap(2),
+              Text(
+                (entry.author == '-' ? '' : '作者 ' + entry.author + ' · ') +
+                    (entry.version == '-' ? '' : _verLabel(entry.version) + ' · ') +
+                    sizeText,
+                style: theme.textTheme.labelSmall?.copyWith(
+                    color: colors.onSurfaceVariant.withValues(alpha: 0.7)),
+              ),
+            ],
+          ),
+        ),
+        // 操作行：排序 / 更新 / 删除（R16② 要求）
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+              AppSpacing.lg, 0, AppSpacing.md, AppSpacing.sm),
+          child: Row(
+            children: [
+              IconButton(
+                tooltip: '上移（提高权重）',
+                onPressed: canMoveUp ? onMoveUp : null,
+                icon: const Icon(Icons.keyboard_arrow_up),
+                visualDensity: VisualDensity.compact,
+              ),
+              IconButton(
+                tooltip: '下移（降低权重）',
+                onPressed: canMoveDown ? onMoveDown : null,
+                icon: const Icon(Icons.keyboard_arrow_down),
+                visualDensity: VisualDensity.compact,
+              ),
+              const Spacer(),
+              IconButton(
+                tooltip: '更新（重新加载脚本）',
+                onPressed: onUpdate,
+                icon: const Icon(Icons.refresh),
+                visualDensity: VisualDensity.compact,
+              ),
+              IconButton(
+                tooltip: entry.isBuiltin ? '内置源不可删除' : '删除',
+                onPressed: entry.isBuiltin ? null : onRemove,
+                icon: const Icon(Icons.delete_outline),
+                visualDensity: VisualDensity.compact,
+              ),
+            ],
+          ),
+        ),
+        Divider(height: 1, color: colors.outlineVariant.withValues(alpha: 0.5)),
+      ],
+    );
+  }
+}

@@ -69,22 +69,28 @@ initialRoute: const bool.fromEnvironment('LUOLIN_SELFCHECK', defaultValue: true)
 > ⚠️ 该改动**仅用于验证期**。正式接入时应移除，改为正常入口。
 
 ### 8. `lib/services/kugou_api/kugou_api_client.dart`
-- 新增 import：`import '../lin/luolin_fallback_service.dart';`
-- `getSongUrlWithFallback` 末尾（返回 null 之前）插入落雪补足钩子：
-```dart
-// [Luolin] 落雪补足：仅在酷狗全档失败时介入（决策 R1；铁律 10 可逆）
-if (LuolinFallbackService.instance.enabled) {
-  final luolin = await LuolinFallbackService.instance.tryResolve(
-    musicInfo: <String, dynamic>{'hash': hash, 'source': 'kg'},
-    preferredSource: 'kg',
-    quality: _luolinQuality(quality),
-  );
-  if (luolin != null) return luolin;
-}
-```
-- 新增静态方法 `_luolinQuality(String)`（酷狗档位 → 落雪 quality 枚举）
+- **R35 后已无洛林相关改动**（原 fallback 钩子已移除）。
+- 仅在 `getSongUrlWithFallback` 返回 null 前保留一句注释，说明"此处故意不接洛林源"。
 
-> 这是**唯一**的业务代码侵入点。删除上述 import + 钩子 + 方法，宿主即完全还原。
+### 8.1 `lib/modules/settings/settings_page.dart`
+- **已撤销**此前加入的"洛林音源"二级入口（违反 F-026"独立页面非设置二级页"）。
+
+### 8.2 `lib/app.dart`
+- 新增路由：`'/lin_sources': (_) => const LuolinSourcePoolPage()`
+- 新增 import：`modules/lin_source/luolin_source_pool_page.dart`
+- `initialRoute` 支持 `--dart-define=LUOLIN_ROUTE=/xxx` 调试跳转（默认走正常入口）
+
+### 8.3 `lib/modules/user/user_center_page.dart`
+- 登录态：`_buildActionGrid` 之后插入 `LuolinSourcePoolCard`
+- 未登录态：登录按钮下方插入 `LuolinSourcePoolCard`（音源不依赖账号）
+- 新增 import：`widgets/luolin_source_pool_card.dart`
+
+### 8.4 `lib/modules/search/search_page.dart`
+- 搜索框 `trailing` 增加"洛林音源"图标按钮 → `pushNamed('/lin_sources')`
+
+### 8.5 `pubspec.yaml` 依赖
+- 新增 `file_picker: ^13.3.3`（导入本地 .js）
+- 已有 `path_provider` / `shared_preferences` 用于源文件存储与顺序/启停持久化
 
 ## 新增文件（非改动）
 
@@ -94,14 +100,18 @@ if (LuolinFallbackService.instance.enabled) {
 | `assets/lin/runtime.html` | `testing/lin-android/assets/lin/runtime.html` |
 | `lib/services/lin/lin_runtime.dart` | `testing/lin-android/lib/lin_runtime.dart` |
 | `lib/modules/lin_selfcheck/lin_selfcheck_page.dart` | 本项目新写（仅自检用，7+1 步验证） |
-| `lib/services/lin/luolin_fallback_service.dart` | 本项目新写（A4 补足层，默认关闭） |
+| `lib/services/lin/luolin_source_service.dart` | 本项目新写（R35 同级并列取链服务） |
+| `lib/modules/lin_source/luolin_source_pool_page.dart` | 本项目新写（音源池独立页，F-026） |
+| `lib/widgets/luolin_source_pool_card.dart` | 本项目新写（我的页入口卡片） |
 | `assets/lin/sources/huibq.js` | `testing/lx-adapter/.cache/sources/builtin_huibq.js` |
 
 同步命令：
 ```powershell
 Copy-Item -Force testing/lin-android/assets/lin/*  testing/android-host/md3Music/assets/lin/
 Copy-Item -Force testing/lin-android/lib/lin_runtime.dart  testing/android-host/md3Music/lib/services/lin/
-Copy-Item -Force testing/lin-android/lib/luolin_fallback_service.dart  testing/android-host/md3Music/lib/services/lin/
+Copy-Item -Force testing/lin-android/lib/luolin_source_service.dart  testing/android-host/md3Music/lib/services/lin/
+Copy-Item -Force testing/lin-android/lib/luolin_source_pool_page.dart  testing/android-host/md3Music/lib/modules/lin_source/
+Copy-Item -Force testing/lin-android/lib/luolin_source_pool_card.dart  testing/android-host/md3Music/lib/widgets/
 Copy-Item -Force testing/lin-android/lib/lin_selfcheck_page.dart  testing/android-host/md3Music/lib/modules/lin_selfcheck/
 ```
 

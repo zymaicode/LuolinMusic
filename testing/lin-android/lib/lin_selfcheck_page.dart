@@ -12,7 +12,7 @@ import 'package:flutter/services.dart' show rootBundle;
 
 import '../../services/kugou_api/kugou_endpoints.dart';
 import '../../services/lin/lin_runtime.dart';
-import '../../services/lin/luolin_fallback_service.dart';
+import '../../services/lin/luolin_source_service.dart';
 
 class LinSelfCheckPage extends StatefulWidget {
   const LinSelfCheckPage({super.key});
@@ -157,32 +157,32 @@ lx.on('request', async function (req) {
       final probeRes = await LinRuntime.instance.dispatch('probe', {'source': 'kg', 'action': 'musicUrl', 'info': {'type': '128k'}});
       _log('探针 => $probeRes');
 
-      _log('步骤 8：A4 补足服务验证（开关 + 注册源 + 无源时安全返回）…');
-      final svc = LuolinFallbackService.instance;
-      _log('默认 enabled=${svc.enabled}（应为 false，铁律 10）');
-      if (svc.enabled) throw StateError('默认必须关闭');
-      // 关闭状态下调用必须直接返回 null，不得抛错
-      final offRes = await svc.tryResolve(musicInfo: <String, dynamic>{'hash': 'X'});
-      _log('关闭态 tryResolve => $offRes（应为 null）');
-      svc.enabled = true;
-      _log('已开启；无已加载源时也应安全返回 null');
-      final noSrcRes = await svc.tryResolve(musicInfo: <String, dynamic>{'hash': 'X'});
-      _log('无源态 tryResolve => $noSrcRes（应为 null）');
-      // 通过服务正确注册 huibq（loadSource 会同时完成 loadScript + inited）
-      _log('通过服务注册 huibq…');
-      final declared = await svc.loadSource('huibq-svc', srcText);
-      _log('loadSource(huibq-svc) => ${declared.keys.join(",")}');
+      _log('步骤 8：并列源服务验证（R35 语义）…');
+      final svc = LuolinSourceService.instance;
+      _log('默认 enabled=${svc.enabled}（R35 后应为 true）');
+      // 1) 无源时：必须返回失败结果且带原因，不能静默 null
+      final noSrc = await svc.resolve(
+        platform: 'kg',
+        musicInfo: <String, dynamic>{'hash': 'X'},
+      );
+      _log('无源 resolve => ok=${noSrc.ok} failure=${noSrc.failure?.name} detail=${noSrc.failureDetail}');
+      // 2) 注册 huibq 后应识别出候选
+      final declared = await svc.loadScript('huibq-svc', srcText);
+      _log('loadScript(huibq-svc) => ${declared.keys.join(",")}');
       _log('已加载脚本: ${svc.loadedScripts.keys.join(",")}');
-      // 注册后应能找到候选（huibq 声明 kg/128k），但上游 503 会失败并返回 null
-      final withSrcRes = await svc.tryResolve(
+      _log('hasSourceFor(kg) = ${svc.hasSourceFor('kg')}');
+      // 3) 有源但上游 503：必须返回失败原因（不是 null，UI 要如实展示）
+      final withSrc = await svc.resolve(
+        platform: 'kg',
         musicInfo: <String, dynamic>{'hash': 'B3A52A7A958BF0AED0EBFBA2E9A818B7', 'name': '晴天', 'singer': '周杰伦'},
-        preferredSource: 'kg',
         quality: '128k',
       );
-      _log('有源态 tryResolve => $withSrcRes（上游 503，预期 null）');
-      _log('lastTrace => ${svc.lastTrace}');
-      svc.enabled = false; // 恢复默认
-      _log('A4 验证完成，开关已恢复为 ${svc.enabled}');
+      _log('有源 resolve => ok=${withSrc.ok} failure=${withSrc.failure?.name} detail=${withSrc.failureDetail}');
+      // 4) 健康度应记账（失败计入）
+      final h = svc.healthOf('huibq-svc', 'kg');
+      _log('健康度: ok=${h.totalOk} fail=${h.totalFail} 连续失败=${h.consecutiveFails} 熔断=${h.isOpen}');
+      svc.unregister('huibq-svc');
+      _log('A4/R35 验证完成');
 
       await sub.cancel();
       _log('完成');
