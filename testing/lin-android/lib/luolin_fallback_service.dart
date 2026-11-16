@@ -45,8 +45,28 @@ class LuolinFallbackService {
   /// 已加载的源脚本（id -> 声明能力）
   final Map<String, Map<String, dynamic>> _loaded = {};
 
-  /// 总开关。默认关闭，由设置页或启动参数打开（铁律 10：默认不改变宿主行为）。
+  /// 总开关。默认关闭，由音源池页面打开（铁律 10：默认不改变宿主行为）。
   bool enabled = false;
+
+  /// 已启用的源 id 集合（音源池页面维护；未在集合内的不参与补足）。
+  final Set<String> enabledSources = <String>{};
+
+  void enableSource(String id) {
+    enabledSources.add(id);
+    debugPrint('[Luolin] enableSource: $id (total=${enabledSources.length})');
+  }
+
+  void disableSource(String id) {
+    enabledSources.remove(id);
+    debugPrint('[Luolin] disableSource: $id (total=${enabledSources.length})');
+  }
+
+  /// 从内存中注销一个源（删除脚本时调用）。
+  void unregisterSource(String id) {
+    _loaded.remove(id);
+    enabledSources.remove(id);
+    debugPrint('[Luolin] unregisterSource: $id');
+  }
 
   /// 最近一次解析的追踪信息（诊断用，不做持久化）。
   LuolinResolveTrace? lastTrace;
@@ -69,6 +89,7 @@ class LuolinFallbackService {
     }
     final sources = Map<String, dynamic>.from(inited['sources'] as Map? ?? const {});
     _loaded[id] = sources;
+    enabledSources.add(id); // 导入即启用，可在音源池页面关闭
     debugPrint('[Luolin] source loaded: $id -> ${sources.keys.join(",")}');
     return sources;
   }
@@ -102,6 +123,15 @@ class LuolinFallbackService {
       debugPrint('[Luolin] 无可用源支持 $preferredSource/$quality');
       return null;
     }
+    // 只使用用户启用的源（音源池页面的开关）
+    final active = candidates.where(enabledSources.contains).toList();
+    if (active.isEmpty) {
+      debugPrint('[Luolin] 候选源均未启用: ${candidates.join(",")}');
+      return null;
+    }
+    candidates
+      ..clear()
+      ..addAll(active);
 
     for (final id in candidates) {
       if (DateTime.now().isAfter(deadline)) {
