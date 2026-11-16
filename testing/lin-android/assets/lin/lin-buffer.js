@@ -10,10 +10,31 @@ const B64C = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
 class LinBuffer extends Uint8Array {
   static from(v, enc) {
+    // 诊断：记录最近一次入参特征（供 __linBufDiag 读取，不影响行为）
+    try {
+      globalThis.__linBufLastArg = {
+        type: typeof v,
+        isNull: v === null,
+        cn: v && v.constructor ? (v.constructor.name || '?') : '-',
+        bl: v && typeof v.byteLength === 'number' ? v.byteLength : -1,
+        hasBuffer: !!(v && v.buffer),
+        isU8: !!(v && v instanceof Uint8Array),
+        hit: -1,
+      };
+    } catch (e) {}
     if (typeof v === 'string') {
       if (enc === 'base64') return new LinBuffer(b64d(v));
       if (enc === 'hex') return new LinBuffer(hexd(v));
       return new LinBuffer(new TextEncoder().encode(v));
+    }
+    // 纯 ArrayBuffer（musicSdk 的 Buffer.from(await res.arrayBuffer())）
+    // 注意两条：
+    //  1) ArrayBuffer 没有 .buffer 属性，必须单独判断，否则会落到最后的空分支
+    //  2) **不能用 instanceof**：跨 realm（vm 沙箱 / WebView）时 ArrayBuffer 构造器不同，
+    //     instanceof 会失效，导致静默返回空 Buffer。改用结构化判断。
+    if (isArrayBuffer(v)) {
+      try { if (globalThis.__linBufLastArg) globalThis.__linBufLastArg.hit = 1; } catch (e) {}
+      return new LinBuffer(new Uint8Array(v));
     }
     if (v instanceof Uint8Array) return new LinBuffer(v);
     if (Array.isArray(v)) return new LinBuffer(Uint8Array.from(v));
@@ -49,6 +70,36 @@ class LinBuffer extends Uint8Array {
     return new TextDecoder().decode(this);
   }
   toJSON() { return { type: 'Buffer', data: Array.from(this) }; }
+}
+
+/**
+ * 跨 realm 安全的 ArrayBuffer 判定。
+ *
+ * 为什么不能用 instanceof：vm 沙箱 / WebView 与 bundle 可能处在不同 realm，
+ * 各自的 ArrayBuffer 构造器不同，instanceof 恒为 false，导致静默返回空 Buffer
+ * （表现为"HTTP 200 但 body 为空、搜索无限重试"）。
+ *
+ * 结构化特征（三选一即可）：
+ *   1) instanceof 命中（同 realm）
+ *   2) 有 byteLength 数值 + slice()（ArrayBuffer 的典型 API）
+ *   3) constructor.name === 'ArrayBuffer'（跨 realm 时仍可靠）
+ */
+function isArrayBuffer(v) {
+  if (!v || typeof v !== 'object') return false;
+  try { if (v instanceof ArrayBuffer) return true; } catch (e) {}
+  if (typeof v.byteLength === 'number' && typeof v.slice === 'function') return true;
+  try {
+    const ctor = v.constructor && v.constructor.name;
+    if (ctor === 'ArrayBuffer') return true;
+  } catch (e) {}
+  // 最后一道：能被 Uint8Array 视图化且长度 > 0
+  try {
+    if (typeof v.byteLength === 'number' && v.byteLength > 0) {
+      const probe = new Uint8Array(v);
+      if (probe.length === v.byteLength) return true;
+    }
+  } catch (e) {}
+  return false;
 }
 
 function b64e(u8) {
@@ -101,10 +152,18 @@ function installBuffer(opts) {
 
 // ---- 浏览器 <script> 兼容：把能力挂到 window（ES module 的 export 在普通 script 里不可用）----
 if (typeof window !== 'undefined') {
-  window.LinBuffer = { installBuffer: installBuffer, LinBuffer: LinBuffer }; window.__linBufFrom = null;
+  // 只挂类与安装器，**不要**覆盖 __linBufFrom（installBuffer 已注入）
+  window.LinBuffer = { installBuffer: installBuffer, LinBuffer: LinBuffer };
 }
 // 立即安装：bundle 是外部 <script>，会先于内联脚本执行，
 // 因此不能等 runtime.html 里的内联初始化后再装 Buffer。
 if (typeof window !== 'undefined') {
   try { installBuffer({ force: true }); } catch (e) { /* 交给 checkDeps 报出 */ }
+}
+// 诊断：返回最近一次 Buffer.from 的入参特征
+if (typeof window !== 'undefined') {
+  window.__linBufDiag = function () {
+    try { return JSON.stringify(window.__linBufLastArg || { none: true }); }
+    catch (e) { return JSON.stringify({ err: String(e) }); }
+  };
 }

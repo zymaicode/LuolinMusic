@@ -201,6 +201,19 @@ lx.on('request', async function (req) {
         '${Uri.encodeComponent('晴天')}&hifiquality=0&pagesize=2&page=1',
       );
       _log('JS 侧 fetch 探针 => $probe');
+      // 先看 Buffer.from 收到了什么（跨 realm 定位）
+      for (final p in const ['kg']) {
+        await LinRuntime.instance.search(p, '晴天', limit: 1)
+            .catchError((Object e) => <String, dynamic>{'e': e.toString()});
+      }
+      final bufDiag = await LinRuntime.instance.probeBufDiag();
+      _log('Buffer 入参诊断 => $bufDiag');
+
+      final kgShape = await LinRuntime.instance.probeKgShape();
+      _log('kg 结构 => $kgShape');
+      final kgProbe = await LinRuntime.instance.probeKgSearch()
+          .catchError((Object e) => <String, dynamic>{'probeError': e.toString()});
+      _log('kg 解析探针 => $kgProbe');
 
       for (final p in const ['kg', 'kw', 'tx', 'mg']) {
         final sw = Stopwatch()..start();

@@ -291,6 +291,46 @@ class LinRuntime {
   Future<Map<String, dynamic>> probeFetch(String url) =>
       _call('__linProbeFetch(' + jsonEncode(url) + ', __CALLID__)');
 
+  /// 诊断：读取最近一次 Buffer.from 的入参特征（定位跨 realm 问题）。
+  Future<Map<String, dynamic>> probeBufDiag() async {
+    await ensureReady();
+    final raw = await _controller!.runJavaScriptReturningResult('__linBufDiag()');
+    var text = raw;
+    if (text is String && text.startsWith('"') && text.endsWith('"')) {
+      try { text = jsonDecode(text); } catch (_) {}
+    }
+    if (text is String) {
+      try {
+        final o = jsonDecode(text);
+        if (o is Map) return Map<String, dynamic>.from(o);
+      } catch (_) {}
+      return {'raw': text};
+    }
+    return {'raw': raw.toString()};
+  }
+
+  /// 诊断（同步）：检查 bundle 里 kg 模块的结构，不解网络。
+  Future<Map<String, dynamic>> probeKgShape() async {
+    await ensureReady();
+    final raw = await _controller!.runJavaScriptReturningResult('__linKbShape()');
+    var text = raw;
+    if (text is String && text.startsWith('"') && text.endsWith('"')) {
+      try { text = jsonDecode(text); } catch (_) {}
+    }
+    if (text is String) {
+      try {
+        final o = jsonDecode(text);
+        if (o is Map) return Map<String, dynamic>.from(o);
+      } catch (_) {}
+      return {'raw': text};
+    }
+    return {'raw': raw.toString()};
+  }
+
+  /// 诊断：直调 kg 底层 musicSearch + handleResult，逐步定位解析失败点。
+  Future<Map<String, dynamic>> probeKgSearch() =>
+      _call('__linKbProbe(__CALLID__)');
+
   /// 检查 musicSdk bundle 的依赖是否齐全（Buffer/hash/zlib/aes/sdk）。
   Future<Map<String, dynamic>> checkDeps() =>
       _call('__linCheckDeps(__CALLID__)');

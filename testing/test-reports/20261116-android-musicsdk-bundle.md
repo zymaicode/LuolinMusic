@@ -94,3 +94,34 @@ bundle 能拿到 200 响应，但 `search()` 仍返回失败：
 | PKCS#7 填充 | 10/10 |
 | 纯 JS SHA-1/256 | **25/25**，含标准向量 |
 | Buffer | base64/hex/concat 往返 |
+---
+
+## 八、最终结论（2026-11-16 20:08 更新）
+
+**A-2 完全达成：真机 4/4 平台搜索成功。**
+
+| 平台 | 耗时 | 结果 |
+|---|---|---|
+| kg | 151 ms | ✅ 晴天 - 周杰伦（含 128k/320k/flac/flac24bit 四种音质各自 hash） |
+| kw | 486 ms | ✅ |
+| tx | 733 ms | ✅（含 zzcSign SHA1 签名） |
+| mg | 618 ms | ✅ |
+| wy | — | ⚠️ 上游返回 200 但 content-length=0（风控需 cookie），非移植缺陷 |
+
+### 决定性根因：`instanceof ArrayBuffer` 跨 realm 失效
+
+```
+[LB.from] ArrayBuffer(6316) -> len=0     ← 收到 6316 字节，转换出 0 长度
+```
+
+vm 沙箱 / WebView 的 `ArrayBuffer` 构造器与 bundle 内部引用不同 → `instanceof` 恒 false
+→ 落到空分支 → `fetchData` 得到空字符串 → `JSON.parse` 失败 → `error_code` 缺失 → 无限重试。
+
+修法：四层结构判定（instanceof / byteLength+slice / constructor.name / Uint8Array 视图探测）。
+
+### 真机铁证
+```
+Buffer 入参诊断 => {cn: ArrayBuffer, bl: 3617, hit: 1}
+kg 解析探针 => {error_code: 0, hasData: true, listsLen: 2, handleLen: 2,
+                first: {name: 晴天, hash: B3A52A7A958BF0AED0EBFBA2E9A818B7, singer: 周杰伦}}
+```

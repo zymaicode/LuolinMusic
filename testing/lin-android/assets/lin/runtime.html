@@ -334,6 +334,87 @@
     return 'pending';
   };
 
+  // 诊断：直接调 kg 的底层 musicSearch，并尝试 handleResult，逐步定位
+  // 同步版本：只检查结构（不发起网络），用 runJavaScriptReturningResult 直接取
+  window.__linKbShape = function () {
+    var out = { ok: false };
+    try {
+      var sdk = window.__linMusicSdk;
+      out.hasSdk = !!sdk;
+      if (!sdk) return JSON.stringify(out);
+      var kg = sdk.sources && sdk.sources.kg;
+      out.hasKg = !!kg;
+      out.kgKeys = kg ? Object.keys(kg).join(',') : '';
+      if (!kg) return JSON.stringify(out);
+      var ms = kg.musicSearch;
+      out.hasMs = !!ms;
+      out.msKeys = ms ? Object.keys(ms).join(',') : '';
+      out.isFn = ms && typeof ms.musicSearch === 'function';
+      out.ok = out.isFn;
+      return JSON.stringify(out);
+    } catch (e) {
+      out.err = String(e && e.message ? e.message : e);
+      return JSON.stringify(out);
+    }
+  };
+
+  window.__linKbProbe = function (callId) {
+    var steps = { phase: 'start' };
+    // 只在最终阶段 reply 一次（Dart 侧 completer 只能 complete 一次）
+    var send = function () { try { reply(callId, JSON.stringify(steps)); } catch (e) {} };
+    try {
+      var sdk = window.__linMusicSdk;
+      if (!sdk) { steps.phase = 'no-sdk'; return send(); }
+      var kg = sdk.sources && sdk.sources.kg;
+      if (!kg) { steps.phase = 'no-kg'; return send(); }
+      var ms = kg.musicSearch;
+      if (!ms || typeof ms.musicSearch !== 'function') { steps.phase = 'no-method'; return send(); }
+
+      steps.phase = 'calling';
+      var p;
+      try {
+        p = ms.musicSearch('晴天', 1, 2);
+        steps.called = true;
+        steps.retType = p === null ? 'null' : (typeof p);
+        // musicSearch 返回 httpFetch 的 obj（含 .promise），不是 Promise 本身
+        steps.hasPromise = !!(p && p.promise);
+        if (p && p.promise) p = p.promise;
+      } catch (e) {
+        steps.phase = 'call-threw';
+        steps.callErr = String(e && e.message ? e.message : e);
+        return send();
+      }
+      if (!p || typeof p.then !== 'function') { steps.phase = 'not-promise'; return send(); }
+
+      Promise.resolve(p).then(function (result) {
+        steps.phase = 'resolved';
+        steps.rk = result && typeof result === 'object' ? Object.keys(result).join('|') : (result === null ? 'null' : typeof result);
+        steps.error_code = result && result.error_code;
+        steps.hasData = !!(result && result.data);
+        steps.listsLen = result && result.data && result.data.lists ? result.data.lists.length : -1;
+        if (steps.listsLen > 0) {
+          try {
+            var list = ms.handleResult(result.data.lists);
+            steps.handleLen = list ? list.length : -1;
+            steps.first = list && list[0] ? { name: list[0].name, hash: list[0].hash, singer: list[0].singer } : null;
+          } catch (e) {
+            steps.handleErr = String(e && e.message ? e.message : e);
+          }
+        }
+        send();
+      }).catch(function (e) {
+        steps.phase = 'rejected';
+        steps.err = String(e && e.message ? e.message : e);
+        send();
+      });
+      return 'pending';
+    } catch (outer) {
+      steps.phase = 'outer-threw';
+      steps.outerErr = String(outer && outer.message ? outer.message : outer);
+      return send();
+    }
+  };
+
   // 洛林搜索源：调用 bundle 的 search，结果原样回传
   window.__linSearch = function (platform, keyword, page, limit, callId) {
     if (!window.__linMusicSdk) {

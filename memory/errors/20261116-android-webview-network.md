@@ -76,3 +76,56 @@ flutter build apk --dart-define=LUOLIN_PROXY=http://127.0.0.1:18080
 ```powershell
 adb shell "curl -s -m 15 -x http://127.0.0.1:18080 'http://songsearch.kugou.com/...'"   # 返回 JSON 即成功
 ```
+---
+
+## 追加（2026-11-16 20:08）：真正根因 —— instanceof 跨 realm 失效
+
+### 现象
+- Node 沙箱：4/5 平台成功
+- 真机 WebView：全部 `try max num` / `搜索失败`
+- 探针显示：`rk: status|error_code|...` 但 `error_code` 为空、`hasData: false`
+
+### 定位过程（关键）
+在 `LinBuffer.from` 里加诊断钩子，记录入参特征：
+
+```
+[LB.from] ArrayBuffer(6316) -> len=0     ← 真机 & Node 沙箱都这样
+```
+
+即 **收到了 6316 字节的 ArrayBuffer，但转换出 0 长度**。
+
+### 根因
+```js
+if (v instanceof ArrayBuffer) ...
+```
+**跨 realm 时 `instanceof` 恒为 false**：
+- vm 沙箱 / WebView 里的 `ArrayBuffer` 构造器与 bundle 内部引用的不是同一个对象
+- 判定失败 → 落到最后的 `return new LinBuffer(0)` → **静默返回空 Buffer**
+- `fetchData` 的 `Buffer.from(await res.arrayBuffer()).toString('utf8')` 得到空串
+- `JSON.parse('')` 失败 → `parsed` 保持空串 → `result.error_code !== 0` → 无限重试
+
+### 修法（四层结构判定，任一命中即可）
+```js
+function isArrayBuffer(v) {
+  if (!v || typeof v !== 'object') return false;
+  try { if (v instanceof ArrayBuffer) return true; } catch (e) {}          // 1 同 realm
+  if (typeof v.byteLength === 'number' && typeof v.slice === 'function') return true;  // 2 结构
+  if (v.constructor && v.constructor.name === 'ArrayBuffer') return true;  // 3 名称
+  try { if (new Uint8Array(v).length === v.byteLength) return true; } catch (e) {}  // 4 视图探测
+  return false;
+}
+```
+
+### 真机验证（关键证据）
+```
+Buffer 入参诊断 => {cn: ArrayBuffer, bl: 3617, hit: 1}   ← 结构判定命中
+kg 解析探针 => {error_code: 0, hasData: true, listsLen: 2, handleLen: 2,
+                first: {name: 晴天, hash: B3A52A7A958BF0AED0EBFBA2E9A818B7, singer: 周杰伦}}
+kg => 151ms ok=true    kw => 486ms ok=true    tx => 733ms ok=true    mg => 618ms ok=true
+```
+
+### 教训（重要）
+**凡是判断"跨边界对象"的类型，禁止只用 `instanceof`。**
+跨 realm 场景：vm 沙箱、WebView、iframe、Worker、Node 的 `vm` 模块。
+这类 bug 的特征是「**A 环境好、B 环境坏，且坏的一侧静默返回空值**」——
+必须用结构/名称/探测多重判定，或在边界处显式打标记。
