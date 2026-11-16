@@ -21,18 +21,27 @@
 ┌─────────────── 表现层（酷狗概念版，尽量零改动）───────────────┐
 │ Android: md3Music(Flutter)          Windows: EchoMusic(Electron) │
 └───────┬──────────────────────────────────────┬────────────────┘
-        │ HTTP(127.0.0.1:随机端口)               │ 插件 audioSource(final-fallback)
+        │ Dart 直接调用（进程内）                │ 插件 audioSource(final-fallback)
+        │ ＋ HTTP(127.0.0.1:随机端口) 供跨进程   │
 ┌───────┴──────────────────────────────────────┴────────────────┐
 │              治理层（自研）：本地 HTTP 侧车/内嵌服务            │
 │  /lx/search  /lx/url  /lx/lyric  /lx/detail  /lx/health         │
+│  │                                                             │
+│  │  ★ Android 已落地形态（决策 R36）：                          │
+│  │    LuolinSourceService（并列取链 + 二维健康度 + 独立熔断）    │
+│  │    LuolinSearchService（双源并列搜索）                       │
+│  │    两者均为 Dart 类，不强依赖 HTTP                            │
 │  ├ 候选池 + 置信度匹配 + 存活等级                               │
 │  ├ 探测预算调度（P0~P3）+ 源级限速 + 熔断                       │
 │  ├ 健康度统计（source_health / song_health）                    │
 │  └ local-first outbox（云操作重试队列）                         │
 └───────────────────────────┬────────────────────────────────────┘
+                            │ 进程内 JS 桥（Android）
                             │ alias 注入（零改动）
 ┌───────────────────────────┴────────────────────────────────────┐
-│         内核层：vendor/lx-kernel-desktop（落雪 musicSdk 原文）   │
+│ 内核层                                                          │
+│  Windows: vendor/lx-kernel-desktop（落雪 musicSdk 原文，Node）  │
+│  Android: 隐藏 WebView 内 musicsdk.bundle.js（同一份源码，R36） │
 └────────────────────────────────────────────────────────────────┘
 ```
 
@@ -64,6 +73,12 @@
 - 验证方法：同曲比对两端返回的 hash（热/冷/无损/VIP/翻唱各取一）。
 
 ## 4. 治理层对外契约
+
+> **实现现状（2026-11-16，决策 R36）**：下表是**跨进程/跨语言**场景的稳定契约
+> （Windows 宿主必需，Android 供外部工具与调试用）。
+> Android 端治理层已落成为 **Dart 类**（`LuolinSourceService` / `LuolinSearchService`），
+> 在 Flutter 进程内直接调用，**不经过这层 HTTP**；但语义与下表一一对应，新增能力须两边同步。
+
 ```http
 POST /lx/search   { source, keyword, page, limit }        → { list: Song[] }
 POST /lx/url      { source, songmid, hash, quality }     → { url, quality, bitrate, expireAt }
@@ -801,8 +816,21 @@ md3 的在线歌曲取链集中在 `KugouApiClient().getSongUrlWithFallback(...)
 > "酷狗先试、失败才落雪"的**补足语义**，与"两源同级"直接冲突，已废弃。
 > 实际上线形态如下 —— **不包装、不改 15 处调用点**，而是由条目自身携带来源。
 
+**真实落点（2026-11-16 深核修正）**：交接记录所述「`_resolvePlaybackUrlImpl` 附近」与实际不符——
+该函数对 `song.isOnline` 直接 `return song.url`（`player_provider.dart:7620`），不取链。
+取链真实发生在 14 处 `KugouApiClient().getSongUrlWithFallback(...)`，其中主路径三条：
+
+| 入口 | 行（2026-11-16） | 触发 |
+|---|---|---|
+| `playOnlinePlaylist` | :4529 | 搜索页点击（`search_page.dart:672`）|
+| `playOnlineSong` | :4268 | 单曲播放 |
+| `_resolveAndPlayCurrentSong` | :5780 | 下一首 / 队列恢复 |
+
+另有登录门 `:4480`（`!isLoggedInWhenReady() → onLoginRequired()`）对洛林条目同样生效，
+违反 F-014 纯洛林模式，必须一并按 `sourceTag` 跳过。
+
 ```dart
-// 实际实现（testing/lin-android/lib/luolin_source_service.dart）
+// 实际实现（testing/android-host/md3Music/lib/services/lin/luolin_source_service.dart）
 // Song.sourceTag: null/'kugou' → 酷狗；'lin:<platform>:<platform>' → 洛林某平台
 class LuolinSourceService {
   /// 洛林源**独立**取链。与酷狗 /song/url 互不兜底、互不覆盖。
