@@ -12,6 +12,7 @@ import '../../core/layout/page_layout.dart';
 import '../../core/theme/app_dimens.dart';
 import '../../core/utils/app_text_context_menu.dart';
 import '../../services/lin/luolin_source_service.dart';
+import '../../widgets/scroll_aware_app_bar.dart';
 import '../settings/settings_group_heading.dart';
 
 /// 洛林音源池（F-026 / 决策 R35）。
@@ -467,8 +468,12 @@ class _LuolinSourcePoolPageState extends State<LuolinSourcePoolPage> {
     final enabledCount = _entries.where((e) => e.enabled).length;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('洛林音源'),
+      // [Luolin] R35 / F-026：本页是主导航第六个 Tab（一等公民），
+      // 因此必须用 ScrollAwareAppBar + tabId，让标题按 centerPageTitle 左对齐、
+      // 且不出现返回键（与发现/收藏/LaunchPad/本地音乐/我的 完全同级）。
+      appBar: ScrollAwareAppBar(
+        tabId: 'lin_sources',
+        title: '洛林音源',
         actions: [
           PopupMenuButton<String>(
             tooltip: '导入音源',
