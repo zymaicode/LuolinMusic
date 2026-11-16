@@ -63,6 +63,40 @@
 - **禁止静默替换歌曲版本**（用 Live/翻唱/伴奏顶替原曲）；换版本必须用户显式确认。
 - **禁止虚标音质**（320k 不得显示为无损）。
 
+## 9.1 跨 realm / 跨运行时硬规矩（2026-11-16 实战得出）
+
+在 WebView / vm 沙箱 / iframe / Worker 等**跨 realm** 场景：
+
+1. **禁止只用 `instanceof` 判断宿主对象类型**（ArrayBuffer / Uint8Array / Promise / Error / Date…）。
+   跨 realm 时构造器不同，`instanceof` **恒为 false**，代码会静默走错分支。
+   正确做法：结构判定（`byteLength`/`slice`）+ `constructor.name` + 视图探测，多层兜底。
+2. **静默失败是最危险的形态**：本次真实事故是"HTTP 200、数据 6316 字节都在，
+   却因为类型判定失败返回空 Buffer"，下游表现为**无限重试**，排查了十几轮才定位。
+   → 凡"拿到数据"与"解析出数据"之间，必须有**可观测断言**（长度/字段数），不得静默。
+3. **异步回填必须两侧 key 一致**：JS 侧 `__linFetchResolve` 与 Dart 侧调用的
+   `__linBridgeResolve` 名字不匹配，导致请求发出、响应返回、但 Promise 永不 resolve。
+4. **假对象要做得像真的**：替换 `fetch` 时，假 Response 必须实现
+   `status`/`headers.entries()`/`text()`/`json()`/`arrayBuffer()`/`clone()`，
+   少一个就可能让第三方库报"某方法不是函数"。
+5. **加载顺序决定成败**：外部 `<script>` 先于内联脚本执行。
+   全局垫片（Buffer / AbortSignal / 兼容层）必须在**该脚本自身加载时**立即安装，
+   不能等页面内联初始化。
+
+## 9.2 移动端调试硬规矩
+
+1. **预算按冷启动实测定，不得凭感觉设**：本次搜索预算初设 1.5s →
+   真机 WebView 冷启动就要 ~1.5s，导致**首次搜索必定超时**。实测后改 6s 才通过。
+2. **Flutter assets 子目录必须显式注册**：`assets/lin/` 不会自动包含
+   `assets/lin/musicsdk-shim/`。漏注册的表现是"文件明明在仓库里，运行时却 undefined"。
+3. **手机无网时用 USB 供网**：`node toolchain/scripts/usb-net-proxy.mjs` +
+   `adb reverse tcp:18080 tcp:18080` + `--dart-define=LUOLIN_PROXY=...`。
+   排查网络类故障前，先 `adb shell dumpsys connectivity | Select-String 'Active default network'`
+   确认设备真的在线 —— 本次曾在此浪费多轮。
+4. **logcat 单行有长度上限**：长 JSON 会被截断导致"字段像是缺失"。
+   探针只打关键短字段（`st`/`bytes`/`rk`），不要打整个对象。
+5. **`adb shell input tap` 坐标极不稳定**（页面布局变化即失效）。
+   优先用 `--dart-define=LUOLIN_ROUTE=/xxx` 直达页面，或 `uiautomator dump` 取精确坐标。
+
 ## 10. Language & Style
 - 与 YG 沟通默认简体中文；代码标识符、命令、路径保持英文原文。
 - 交付要具体可执行：先执行、后总结。

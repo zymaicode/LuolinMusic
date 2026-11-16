@@ -771,22 +771,42 @@ source_health(provider_id TEXT, platform TEXT, window_start INT, ok INT, fail IN
 | Android SDK | ✅ `E:\Program Files\Android\SDK`（platforms 34~37、build-tools 34~37、NDK 26.1） |
 | adb 设备 | ✅ **真机已连接**（`adb devices` → 1 台 device 状态） |
 | Java | ✅ 21 |
-| Flutter/Dart | ❌ 缺失 → 安装 `flutter 3.50.0`（Dart 3.14，满足 md3 的 `sdk: ^3.12.0`） |
+| Flutter/Dart | ✅ `flutter 3.50.0`（Dart 3.14）装于 `E:\dev\flutter` |
+| Gradle | ✅ 9.5.0（腾讯镜像；注意只改 `distributionUrl=` 行，被注释的同名行不用动） |
+| AGP | ✅ 9.3.1 |
+| NDK | ✅ 28.2.13676358（`sdkmanager` 装，2173MB） |
+| JAVA_HOME | ✅ `C:\Program Files\Java\latest\jdk-21`（指向 jdk-21 子目录，不是 latest 根） |
+| 镜像变量 | ✅ `FLUTTER_STORAGE_BASE_URL=https://storage.flutter-io.cn`、`PUB_HOSTED_URL=https://pub.flutter-io.cn` |
+| 构建命令 | `flutter build apk --debug --flavor lite`（lite 免 `mss-model.tflite`） |
 
 ### 37.2 挂载点（已定位）
 md3 的在线歌曲取链集中在 `KugouApiClient().getSongUrlWithFallback(...)`，**全库 15 处调用**（`player_provider.dart` 14 处 + `dlna_provider.dart` 1 处）。
 `_resolvePlaybackUrlImpl` 对在线歌曲直接返回 `song.url`（不再取链），说明**取链发生在更早**。
 
-**最小侵入方案**：新增一个包装函数，把 15 处调用点机械替换：
+> **方案已作废（2026-11-16，决策 R35）**：原拟的 `resolveWithLinFallback` 是
+> "酷狗先试、失败才落雪"的**补足语义**，与"两源同级"直接冲突，已废弃。
+> 实际上线形态如下 —— **不包装、不改 15 处调用点**，而是由条目自身携带来源。
 
 ```dart
-// main-code/android/lib/services/lin/lin_url_resolver.dart
-Future<KugouPlayUrl?> resolveWithLinFallback(Song song, {required String quality}) async {
-  final primary = await KugouApiClient().getSongUrlWithFallback(...);
-  if (primary != null && primary.url.isNotEmpty) return primary;
-  return LinResolver.instance.resolve(song, quality: quality); // 洛林源（并列，非补足）
+// 实际实现（testing/lin-android/lib/luolin_source_service.dart）
+// Song.sourceTag: null/'kugou' → 酷狗；'lin:<platform>:<platform>' → 洛林某平台
+class LuolinSourceService {
+  /// 洛林源**独立**取链。与酷狗 /song/url 互不兜底、互不覆盖。
+  /// 某源失败只影响该源那一条，另一条照常可播（故障隔离）。
+  Future<LinResolveResult> resolve(
+    String platform,
+    Map<String, dynamic> musicInfo,
+    String quality,
+  );
 }
 ```
+
+**取链路由（尚未接线，见 T-085）**：
+```
+Song.sourceTag == null 或 'kugou'  →  KugouApiClient().getSongUrlWithFallback(...)
+Song.sourceTag == 'lin:kg:kg'      →  LuolinSourceService.resolve('kg', ...)
+```
+**红线**：不得跨源借用 —— 洛林条目不能拿酷狗的直链，反之亦然（R-3 不虚标音质的前提）。
 
 ### 37.3 运行时：隐藏 WebView 承载社区源脚本
 md3 已依赖 `webview_flutter: ^4.10.0`（当前用于签到验证码），可直接复用。
@@ -805,13 +825,41 @@ Flutter (Dart)
 4. 生命周期：WebView 常驻（随播放器 service），被系统回收后重建并重放 inited。
 
 ### 37.4 分阶段（每阶段可验收）
-| 阶段 | 内容 | 验收 |
+| 阶段 | 内容 | 验收 | 状态（2026-11-16） |
+|---|---|---|---|
+| A1 | Flutter 安装 + `flutter pub get` + 构建 APK | 真机安装并启动 | ✅ app-lite-debug.apk 182MB |
+| A2 | 隐藏 WebView 跑通：加载 fixture 源 → inited | 日志显示声明能力 | ✅ 契约 11/11 |
+| A3 | 取链打通：脚本 → Dart 桥 http → 返回 URL | 拿到真实直链 | ✅ hash `B3A52A7A958BF0AED0EBFBA2E9A818B7` |
+| A4 | 源治理层（并列 resolve + 独立熔断） | 每条独立取链；某源失败只影响该条 | ✅ LuolinSourceService，真机验证 |
+| A5 | 健康度与熔断（Dart 版，规则对齐 sidecar） | 坏源被跳过 | ✅ 二维 key + 阈值 3 + 冷却 10min |
+
+### 37.6 洛林搜索源（A-2 / A-3，2026-11-16 落地）
+
+```
+assets/lin/  (真机已验证)
+  runtime.html        承载页：callId 双通道 + **Dart fetch 桥**（绕 CORS）
+  lin-runtime.js      纯 JS lx.* + AbortSignal 垫片 + inflate
+  lin-buffer.js       最小 Buffer（**跨 realm 安全判定**）
+  lin-md5.js / lin-sha.js   同步哈希
+  musicsdk-shim/*     Node API 打桩（crypto/zlib/dns/lyric-utils）
+  musicsdk.bundle.js  落雪 musicSdk 单文件 IIFE（304KB，**源码零改动**）
+```
+
+构建：`toolchain/bundler/bundle-musicsdk.js`（esbuild alias 替换 Node 模块）。
+验证：`testing/lin-android/verify-musicsdk-all.mjs`。
+
+真机结果（Redmi M2104K10AC / Android 13 / WebView 104）：
+
+| 平台 | 耗时 | 结果 |
 |---|---|---|
-| A1 | Flutter 安装 + `flutter pub get` + 构建 APK | 真机安装并启动 |
-| A2 | 隐藏 WebView 跑通：加载 fixture 源 → inited | 日志显示声明能力 |
-| A3 | 取链打通：脚本 → Dart 桥 http → 返回 URL | 拿到真实直链 |
-| A4 | 接入 `player_provider`（按条目原属源取链） | 每条独立取链；某源失败只影响该条 |
-| A5 | 健康度与熔断（Dart 版，规则对齐 sidecar） | 坏源被跳过 |
+| kg | 151 ms | ✅ 含 128k/320k/flac/flac24bit 四种 hash |
+| kw | 486 ms | ✅ |
+| tx | 733 ms | ✅（含 zzcSign SHA1） |
+| mg | 618 ms | ✅ |
+| wy | — | ⚠️ 上游 200 但 content-length=0（风控需 cookie），非移植缺陷 |
+
+**并列搜索**（A-3）：4 平台并发 → 82 条合并 / 891 ms / **100% 带 sourceTag**。
+预算 6s 按冷启动实测校准（初版 1.5s 导致首次搜索必超时）。
 
 ### 37.5 风险
 | 风险 | 说明 |
