@@ -200,6 +200,11 @@ cloud_op(
 - 不因熔断而**隐藏**条目：仍展示并标"该源暂时不可用"，用户点按可重试触发半开探测。
 - 熔断按"源"维护而非"账号"，但 `AUTH`/`RISK` 类失败会同时暂停 outbox（账号态是全局的）。
 - 目的：让用户始终看到两源的真实状态，而不是"某源消失"或"另一源偷偷顶上"。
+- **健康度记账口径修正（2026-11-17，实测倒逼）**：`recordOk()` 不能在"源脚本返回 URL"时就记——
+  helloworld 源曾因此虚高到 88%（拿到 URL 但链接 ServerTimeout，ExoPlayer 播放卡死）。
+  改为：resolve 拿到 URL 后必须经 `LinUrlProbe` 内容级探测（Range 请求校验 200/206 + audio/*），
+  **探测通过才 recordOk**，探测失败按 `NET` 记 recordFail 并继续尝试下一个候选源。
+  这样坏源会自然降权直至熔断，不再霸占首选位；同时兼作 F-015 面板的可用性数据源。
 
 ### 7.6 取链结果的内容级校验（新增，实测倒逼）
 > 实测教训：`HTTP 200 + audio/mpeg` 不代表可播放。跨平台映射可能只返回**试听片段**。
@@ -211,6 +216,11 @@ cloud_op(
 | **时长** | 解析音频帧算真实时长；`|实际 − 歌曲时长| ≤ 5s` | **判为试听/截断，不采用** |
 | 完整性 | `content-length` 与实际下载字节一致（抽样可 Range 探测） | 截断则重试或换源 |
 | 可 seek | 支持 `Range` 返回 206 | 不支持则标记不可拖动 |
+
+**Android 侧轻量探测（LinUrlProbe）**：取链返回 URL 后、记健康度前，用 `package:http` 发一次
+`Range: bytes=0-1023` GET（超时 5s），校验 `200/206` + `content-type` 含 `audio/` 或视频容器。
+复用点：① 健康度记账（TRD §7.5）② F-015 全源可用性面板的逐源探测。不下载完整音频（省流量），
+完整时长/非静音校验（L3）仍由专门的内容校验流程负责，探测层只做 L1+L2 快速判定。
 
 **取链规则**：用户点了哪条，就只用该条所属源取链。**同 Platform 内**多脚本可并发；**不跨平台借用**（跨平台映射如 kg→酷我 CDN 常见返回试听片段，需额外时长校验，且属于替换语义，已废止）。
 
@@ -573,6 +583,32 @@ lx.on('request', async ({ source, action, info }) => {
 内置源同样进入 `provider_id × platform` 二维健康度、熔断与探测预算体系。
 社区源随时可能失效；**内置只解决"开箱有源"，长期可靠性来自治理层**。
 
+### 22.7.6 实测筛选与出厂源清单（2026-11-17，T-087）
+
+> 首版内置社区源 huibq 上游 503 → 洛林歌曲全部播不了。改为**实测筛选**，不看"链接是否活着"。
+
+**筛选方法（五步，缺一不可）**：
+1. GitHub API 找维护活跃的源仓库（如 `pdone/lx-music-source`，11.3k star）。
+2. 逐个下载，校验合约（`@name` 头 + `lx.on('request')` + `musicUrl`）。
+3. **沙箱真实取链**：复用 `testing/lx-adapter` 沙箱，用真实歌曲（晴天/周杰伦 kg hash）dispatch。
+4. **内容级校验**：Range 请求看 200/206 + `content-type` + 音频魔数（ID3/fLaC/MP3 帧）。
+5. **换歌比对（防假源关键步）**：同一源取不同歌曲，若 URL 完全相同 → **假源**。
+
+**出厂内置（3 个，实测通过）**：
+| 源 | 特点 |
+|---|---|
+| 星澜聚合 xinglan | 多后端冗余（QQ/酷狗/网易），最稳 |
+| 星海 xinghai | 实测可用 |
+| HelloWorld helloworld | 实测可用 |
+
+**已排除**：huibq（503）、星海旧实例、oaipai（404）、api.huibq.com / api.lingchuan.com（DNS 失败）、
+**qingliang（假源：晴天/稻香/tx 返回同一 gitcode 图床 URL → 会播错歌，违 R-2）**、
+changqing/qdy、ikun/juhe/feichangdao/hyw、suyin/huanyin（不支持 kg）。
+
+> **假源识别必须作为常驻检查**：返回固定 URL 的"源"会让用户听到错误的歌，
+> 属红线 R-2（静默替换版本）的同类危害。T-087 实测记录见
+> `testing/test-reports/20261117-community-sources-live.md`。
+
 ## 23. 双源并列搜索（方案 A）与会话预算
 > 语义变更（2026-11-16，决策 R35）：搜索不再是"酷狗为主 + 洛林渐进补足"，
 > 而是**两源并列混排**。同一首歌两源都有 → **显示两条**，各标来源。
@@ -843,7 +879,7 @@ class LuolinSourceService {
 }
 ```
 
-**取链路由（尚未接线，见 T-085）**：
+**取链路由（已接线，T-085 ✅ 2026-11-16）**：
 ```
 Song.sourceTag == null 或 'kugou'  →  KugouApiClient().getSongUrlWithFallback(...)
 Song.sourceTag == 'lin:kg:kg'      →  LuolinSourceService.resolve('kg', ...)

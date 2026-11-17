@@ -25,3 +25,13 @@ testing/android-host/
 # 临时截图与 UI dump
 testing/**/*.png
 testing/**/ui.xml
+# 防误入：某些工具会把 Windows 路径变量当字面目录名创建
+%SystemDrive%/
+%SystemRoot%/
+%ProgramData%/
+%USERPROFILE%/
+%TEMP%/
+# Windows 系统缓存（绝不允许进仓库）
+**/Microsoft/Windows/Caches/
+**/*.ver0x*.db
+*.lnk

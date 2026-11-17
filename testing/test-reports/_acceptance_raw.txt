@@ -1,0 +1,3 @@
+# v0.1.0 验收矩阵 - 洛林侧自动化部分
+# 样本=20 平台=kg/kw/tx 源=xinglan,xinghai,helloworld rate=150ms
+# 已加载源: xinglan, xinghai, helloworld

@@ -6,6 +6,8 @@
 
 **Android 端内核全链路跑通：能搜、能并列展示、点洛林条目按洛林源取链（T-085 ✅）。下一个大件是全源面板 F-015 / v0.1.0 量化验收。**
 
+> 2026-11-17 M3 v0.1.0 功能完成：健康度改内容级探测（T-088）+ F-015 全源可用性面板（T-024），真机验证通过。下一阶段：跑 PRD 10.1 量化验收矩阵。详见 memory/tasks/20261117-M3-source-health-panel.md。
+> **2026-11-17 T-087 完成**：网上实测筛选并内置 3 个稳定源（星澜/星海/HelloWorld），移除失效 huibq，真机冷启动加载 3/3。详见 memory/tasks/20261117-T-087-stable-sources.md 与 testing/test-reports/20261117-community-sources-live.md。
 > **2026-11-16 T-086 完成**：冷启动自动加载已启用洛林源（LuolinSourceBootstrap 挂 runBootstrap），修复「冷启动点洛林条目必失败'无启用的源'」。真机 loaded 1/1。剩余无法播放是 huibq 上游 503（T-081 生态问题）。见 memory/tasks/20261116-T-086。
 > **2026-11-16 T-085 完成**：洛林播放取链全链路接通，真机验证 next 连锁 51→0、跨源借用 3→0。
 > 详见 memory/tasks/20261116-T-085-lin-playback-resolve.md 与 memory/errors/20261116-t085-god-object-multisite.md。

@@ -96,6 +96,19 @@ assets:
   - assets/lin/musicsdk-shim/    # Node API 打桩（漏注册会导致 aes.js 不进 APK）
 ```
 
+**内置源脚本（`assets/lin/sources/`，2026-11-17 更新）**：
+- 保留：`xinglan.js`（星澜聚合，13QQ/11酷狗/9网易后端）、`xinghai.js`（星海）、`helloworld.js`（HelloWorld）—— 均经沙箱实测可取真实酷狗 CDN 音频流（206/audio/mpeg/MP3魔数）。
+- 移除：`huibq.js`（上游 lxmusicapi.onrender.com 已 503）。
+- 三个源来自 `pdone/lx-music-source`，合约校验通过（@name 头 + lx.on('request') + musicUrl）；同步在 `testing/lin-android/assets/lin/sources/`。
+
+### 8.5b `android/app/src/main/res/xml/network_security_config.xml`（明文 CDN 白名单）
+base-config `cleartextTrafficPermitted=false`（默认禁明文），domain-config 白名单新增：
+- `kugou.com`（含子域）—— 酷狗媒体 CDN。
+- `stream.tencentmusic.com` —— MV 饭拍 CDN。
+- `qqmusic.qq.com`（含子域，2026-11-17 加）—— **洛林源取链 QQ 音乐 CDN** `ws.stream.qqmusic.qq.com` 仅 http；不加则取链成功但 ExoPlayer CleartextNotPermitted 播不出声。已真机验证：加后 posUs 1s→8s 持续推进。
+- `127.0.0.1` / `localhost` —— 本地 Rust API 服务。
+> 注意：只放具体 CDN 子域，不放开整个 qq.com（账号接口走本地 Rust HTTPS）。
+
 ### 8.6 `lib/modules/settings/settings_page.dart`
 - **已撤销**音源池二级入口（违反 F-026「独立一等公民」）。
 
