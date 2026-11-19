@@ -1,3 +1,22 @@
 # v0.1.0 验收矩阵 - 洛林侧自动化部分
 # 样本=20 平台=kg/kw/tx 源=xinglan,xinghai,helloworld rate=150ms
 # 已加载源: xinglan, xinghai, helloworld
+# progress: 0/20 rows=9
+# progress: 1/20 rows=18
+# progress: 2/20 rows=27
+# progress: 3/20 rows=36
+# progress: 4/20 rows=45
+# progress: 5/20 rows=54
+# progress: 6/20 rows=63
+# progress: 7/20 rows=72
+# progress: 8/20 rows=81
+# progress: 9/20 rows=90
+# progress: 10/20 rows=99
+# progress: 11/20 rows=108
+# progress: 12/20 rows=117
+# progress: 13/20 rows=126
+# progress: 14/20 rows=135
+# progress: 15/20 rows=144
+# progress: 16/20 rows=153
+# progress: 17/20 rows=162
+# progress: 18/20 rows=171

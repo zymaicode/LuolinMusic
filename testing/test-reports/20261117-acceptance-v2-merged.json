@@ -1,0 +1,25 @@
+{
+  "total": 180,
+  "ok": 111,
+  "coverage": 61.7,
+  "dispatchP95": 5417,
+  "dispatchP50": 854,
+  "e2eP95": 5548,
+  "byPlatform": {
+    "kg": {
+      "total": 60,
+      "ok": 40,
+      "dispatchP95": 5763
+    },
+    "kw": {
+      "total": 60,
+      "ok": 59,
+      "dispatchP95": 2604
+    },
+    "tx": {
+      "total": 60,
+      "ok": 12,
+      "dispatchP95": 5643
+    }
+  }
+}

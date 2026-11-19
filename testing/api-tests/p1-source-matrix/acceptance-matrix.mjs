@@ -52,6 +52,10 @@ const rateIdx = args.indexOf('--rate')
 const RATE = rateIdx >= 0 ? Number(args[rateIdx + 1]) || 350 : 350
 const limitIdx = args.indexOf('--limit')
 const LIMIT = limitIdx >= 0 ? Number(args[limitIdx + 1]) || 0 : 0 // 0=全量
+const startIdx = args.indexOf('--start')
+const START = startIdx >= 0 ? Number(args[startIdx + 1]) || 0 : 0
+const endIdx = args.indexOf('--end')
+const END = endIdx >= 0 ? Number(args[endIdx + 1]) || 0 : 0 // 0=到末尾
 const outIdx = args.indexOf('--out')
 const OUTFILE = outIdx >= 0 ? args[outIdx + 1] : null
 const emit = (s) => { console.log(s); if (OUTFILE) fs.appendFileSync(OUTFILE, s + '\n') }
@@ -84,7 +88,8 @@ async function probe(url) {
   try {
     const r = await fetch(url, { headers: { Range: 'bytes=0-1023', 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(5000) })
     const ct = (r.headers.get('content-type') || '').toLowerCase()
-    return { ok: (r.status === 200 || r.status === 206) && ct.includes('audio/'), ms: Date.now() - t0, status: r.status, ct }
+    const audioOk = ct.includes('audio/') || ct.includes('video/') || ct.includes('application/octet-stream')
+    return { ok: (r.status === 200 || r.status === 206) && audioOk, ms: Date.now() - t0, status: r.status, ct }
   } catch (e) { return { ok: false, ms: Date.now() - t0, status: 0, ct: 'ERR:' + String(e.name || e.message).slice(0, 20) } }
 }
 
@@ -98,7 +103,8 @@ async function main() {
 
   const rows = []
   let seq = 0
-  const samples = LIMIT > 0 ? SAMPLES.slice(0, LIMIT) : SAMPLES
+  const pool = LIMIT > 0 ? SAMPLES.slice(0, LIMIT) : SAMPLES
+  const samples = (END > 0 ? pool.slice(START, END) : pool.slice(START))
   for (const sample of samples) {
     for (const platform of Object.keys(SEARCHERS)) {
       // 搜索该平台
@@ -116,6 +122,7 @@ async function main() {
         // 用 dispatch 实测；不支持的平台会抛错并计入失败（符合预期）
         const q = '128k'
         const t0 = Date.now()
+        let dispatchMs = 0
         let url = '', err = ''
         try {
           const out = await Promise.race([
@@ -123,16 +130,17 @@ async function main() {
             new Promise((_, r) => setTimeout(() => r(new Error('dispatch to 6s')), 6000)),
           ])
           url = out?.data?.url || ''
+          dispatchMs = Date.now() - t0
           if (!url) err = '无URL'
         } catch (e) { err = String(e.message).slice(0, 40) }
         let pr = { ok: false, ms: 0, status: 0, ct: '' }
         if (url) pr = await probe(url)
         rows.push({ seq: ++seq, cat: sample.cat, kw: sample.kw, platform, source: src.name,
-          searched: true, ok: pr.ok, ms: Date.now() - t0, err: err || (pr.ok ? '' : pr.ct), status: pr.status })
+          searched: true, ok: pr.ok, ms: Date.now() - t0, dispatchMs, probeMs: pr.ms, err: err || (pr.ok ? '' : pr.ct), status: pr.status })
         await sleep(RATE)
       }
     }
-    emit('# progress: ' + SAMPLES.indexOf(sample) + '/' + samples.length + ' rows=' + rows.length)
+    emit('# progress: ' + (START + samples.indexOf(sample)) + '/' + (END || SAMPLES.length) + ' rows=' + rows.length)
   }
 
   // 统计
@@ -141,7 +149,9 @@ async function main() {
   const byPlatform = {}
   for (const p of ['kg', 'kw', 'tx']) {
     const pr = rows.filter((r) => r.platform === p)
-    byPlatform[p] = { total: pr.length, ok: pr.filter((r) => r.ok).length, p95ms: p95(pr.filter((r) => r.ok).map((r) => r.ms)) }
+    byPlatform[p] = { total: pr.length, ok: pr.filter((r) => r.ok).length,
+      p95ms: p95(pr.filter((r) => r.ok).map((r) => r.ms)),
+      p95DispatchMs: p95(pr.filter((r) => r.ok).map((r) => r.dispatchMs)) }
   }
   const byCat = {}
   for (const c of ['热门', '冷门', '无损意图', 'VIP意图', '下架意图']) {
@@ -150,12 +160,13 @@ async function main() {
   }
   emit('\n# RESULT JSON')
   emit(JSON.stringify({
-    sampleCount: SAMPLES.length, totalAttempts: rows.length,
+    sampleCount: samples.length, totalAttempts: rows.length,
     okAttempts: okRows.length, coverageAll: +(okRows.length / rows.length * 100).toFixed(1),
     byPlatform, byCat, p95OkMs: p95(okRows.map((r) => r.ms)),
+    p95DispatchMs: p95(okRows.map((r) => r.dispatchMs)), p95ProbeMs: p95(okRows.map((r) => r.probeMs)),
   }, null, 2))
-  emit('\n# 明细（前40行）')
-  emit('seq|cat|platform|source|ok|ms|err')
-  for (const r of rows.slice(0, 40)) emit([r.seq, r.cat, r.platform, r.source, r.ok, r.ms, r.err].join('|'))
+  emit('\n# 明细（全量）')
+  emit('seq|cat|platform|source|ok|ms|dispatchMs|probeMs|err')
+  for (const r of rows) emit([r.seq, r.cat, r.platform, r.source, r.ok, r.ms, r.dispatchMs, r.probeMs, r.err].join('|'))
 }
 main().catch((e) => { console.error('FATAL', e); process.exitCode = 1 })

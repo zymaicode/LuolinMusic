@@ -1,0 +1,104 @@
+# v0.1.0 验收矩阵 - 洛林侧自动化部分
+# 样本=20 平台=kg/kw/tx 源=xinglan,xinghai,helloworld rate=100ms
+# 已加载源: xinglan, xinghai, helloworld
+# progress: 0/10 rows=9
+# progress: 1/10 rows=18
+# progress: 2/10 rows=27
+# progress: 3/10 rows=36
+# progress: 4/10 rows=45
+# progress: 5/10 rows=54
+# progress: 6/10 rows=63
+# progress: 7/10 rows=72
+# progress: 8/10 rows=81
+# progress: 9/10 rows=90
+
+# RESULT JSON
+{
+  "sampleCount": 20,
+  "totalAttempts": 90,
+  "okAttempts": 49,
+  "coverageAll": 54.4,
+  "byPlatform": {
+    "kg": {
+      "total": 30,
+      "ok": 21,
+      "p95ms": 5053
+    },
+    "kw": {
+      "total": 30,
+      "ok": 23,
+      "p95ms": 3589
+    },
+    "tx": {
+      "total": 30,
+      "ok": 5,
+      "p95ms": 1778
+    }
+  },
+  "byCat": {
+    "热门": {
+      "total": 36,
+      "ok": 24
+    },
+    "冷门": {
+      "total": 36,
+      "ok": 17
+    },
+    "无损意图": {
+      "total": 18,
+      "ok": 8
+    },
+    "VIP意图": {
+      "total": 0,
+      "ok": 0
+    },
+    "下架意图": {
+      "total": 0,
+      "ok": 0
+    }
+  },
+  "p95OkMs": 5053
+}
+
+# 明细（前40行）
+seq|cat|platform|source|ok|ms|err
+1|热门|kg|xinglan|true|3561|
+2|热门|kg|xinghai|true|696|
+3|热门|kg|helloworld|true|3729|
+4|热门|kw|xinglan|true|378|
+5|热门|kw|xinghai|true|2456|
+6|热门|kw|helloworld|true|260|
+7|热门|tx|xinglan|true|613|
+8|热门|tx|xinghai|false|800|后端失败: 触发人机验证
+9|热门|tx|helloworld|true|1778|
+10|热门|kg|xinglan|true|2003|
+11|热门|kg|xinghai|true|1663|
+12|热门|kg|helloworld|true|2820|
+13|热门|kw|xinglan|true|454|
+14|热门|kw|xinghai|true|2451|
+15|热门|kw|helloworld|true|233|
+16|热门|tx|xinglan|true|519|
+17|热门|tx|xinghai|false|821|后端失败: 触发人机验证
+18|热门|tx|helloworld|false|6696|ERR:TimeoutError
+19|热门|kg|xinglan|false|2985|application/octet-stream
+20|热门|kg|xinghai|true|2358|
+21|热门|kg|helloworld|true|1936|
+22|热门|kw|xinglan|false|479|application/octet-stream
+23|热门|kw|xinghai|true|2306|
+24|热门|kw|helloworld|false|244|application/octet-stream
+25|热门|tx|xinglan|false|4519|application/json
+26|热门|tx|xinghai|false|1681|后端失败: 触发人机验证
+27|热门|tx|helloworld|false|7040|ERR:TimeoutError
+28|热门|kg|xinglan|true|3163|
+29|热门|kg|xinghai|true|2024|
+30|热门|kg|helloworld|true|1559|
+31|热门|kw|xinglan|true|439|
+32|热门|kw|xinghai|true|2692|
+33|热门|kw|helloworld|true|221|
+34|热门|tx|xinglan|false|939|audio/mpeg
+35|热门|tx|xinghai|false|860|后端失败: 触发人机验证
+36|热门|tx|helloworld|false|3737|application/json
+37|冷门|kg|xinglan|true|792|
+38|冷门|kg|xinghai|true|2876|
+39|冷门|kg|helloworld|false|6010|dispatch to 6s
+40|冷门|kw|xinglan|true|921|

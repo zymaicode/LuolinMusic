@@ -1,0 +1,159 @@
+# v0.1.0 验收矩阵 - 洛林侧自动化部分
+# 样本=20 平台=kg/kw/tx 源=xinglan,xinghai,helloworld rate=100ms
+# 已加载源: xinglan, xinghai, helloworld
+# progress: 0/10 rows=9
+# progress: 1/10 rows=18
+# progress: 2/10 rows=27
+# progress: 3/10 rows=36
+# progress: 4/10 rows=45
+# progress: 5/10 rows=54
+# progress: 6/10 rows=63
+# progress: 7/10 rows=72
+# progress: 8/10 rows=81
+# progress: 9/10 rows=90
+
+# RESULT JSON
+{
+  "sampleCount": 10,
+  "totalAttempts": 90,
+  "okAttempts": 52,
+  "coverageAll": 57.8,
+  "byPlatform": {
+    "kg": {
+      "total": 30,
+      "ok": 17,
+      "p95ms": 6022,
+      "p95DispatchMs": 5919
+    },
+    "kw": {
+      "total": 30,
+      "ok": 30,
+      "p95ms": 3835,
+      "p95DispatchMs": 2604
+    },
+    "tx": {
+      "total": 30,
+      "ok": 5,
+      "p95ms": 5548,
+      "p95DispatchMs": 5417
+    }
+  },
+  "byCat": {
+    "热门": {
+      "total": 36,
+      "ok": 20
+    },
+    "冷门": {
+      "total": 36,
+      "ok": 20
+    },
+    "无损意图": {
+      "total": 18,
+      "ok": 12
+    },
+    "VIP意图": {
+      "total": 0,
+      "ok": 0
+    },
+    "下架意图": {
+      "total": 0,
+      "ok": 0
+    }
+  },
+  "p95OkMs": 5548,
+  "p95DispatchMs": 5417,
+  "p95ProbeMs": 1231
+}
+
+# 明细（全量）
+seq|cat|platform|source|ok|ms|dispatchMs|probeMs|err
+1|热门|kg|xinglan|true|4964|4855|109|
+2|热门|kg|xinghai|true|664|620|44|
+3|热门|kg|helloworld|true|2000|1942|58|
+4|热门|kw|xinglan|true|387|320|67|
+5|热门|kw|xinghai|true|2235|1634|601|
+6|热门|kw|helloworld|true|253|197|56|
+7|热门|tx|xinglan|true|464|322|142|
+8|热门|tx|xinghai|false|804|0|0|后端失败: 触发人机验证
+9|热门|tx|helloworld|false|5811|2447|3364|application/json
+10|热门|kg|xinglan|false|6007|0|0|dispatch to 6s
+11|热门|kg|xinghai|false|1384|0|0|后端失败: fetch failed
+12|热门|kg|helloworld|false|6008|0|0|dispatch to 6s
+13|热门|kw|xinglan|true|591|510|81|
+14|热门|kw|xinghai|true|2331|1615|716|
+15|热门|kw|helloworld|true|213|173|40|
+16|热门|tx|xinglan|true|515|375|140|
+17|热门|tx|xinghai|false|719|0|0|后端失败: 触发人机验证
+18|热门|tx|helloworld|false|4251|3034|1217|application/json
+19|热门|kg|xinglan|false|6003|0|0|dispatch to 6s
+20|热门|kg|xinghai|true|1722|1610|112|
+21|热门|kg|helloworld|true|5583|5471|112|
+22|热门|kw|xinglan|true|639|497|142|
+23|热门|kw|xinghai|true|2376|640|1736|
+24|热门|kw|helloworld|true|293|216|77|
+25|热门|tx|xinglan|false|6014|0|0|dispatch to 6s
+26|热门|tx|xinghai|false|1758|0|0|后端失败: 触发人机验证
+27|热门|tx|helloworld|false|6006|0|0|dispatch to 6s
+28|热门|kg|xinglan|false|6010|0|0|dispatch to 6s
+29|热门|kg|xinghai|true|792|696|96|
+30|热门|kg|helloworld|false|6005|0|0|dispatch to 6s
+31|热门|kw|xinglan|true|535|465|70|
+32|热门|kw|xinghai|true|2663|646|2017|
+33|热门|kw|helloworld|true|328|284|44|
+34|热门|tx|xinglan|false|1276|453|823|audio/mpeg
+35|热门|tx|xinghai|false|717|0|0|后端失败: 触发人机验证
+36|热门|tx|helloworld|false|6014|0|0|dispatch to 6s
+37|冷门|kg|xinglan|false|6006|0|0|dispatch to 6s
+38|冷门|kg|xinghai|true|3740|3646|94|
+39|冷门|kg|helloworld|false|6013|0|0|dispatch to 6s
+40|冷门|kw|xinglan|true|454|389|65|
+41|冷门|kw|xinghai|true|2468|1694|774|
+42|冷门|kw|helloworld|true|198|159|39|
+43|冷门|tx|xinglan|false|6007|0|0|dispatch to 6s
+44|冷门|tx|xinghai|false|2317|0|0|后端失败: 触发人机验证
+45|冷门|tx|helloworld|false|6614|5489|1125|application/json
+46|冷门|kg|xinglan|true|4197|4010|187|
+47|冷门|kg|xinghai|true|1830|1782|48|
+48|冷门|kg|helloworld|false|6007|0|0|dispatch to 6s
+49|冷门|kw|xinglan|true|513|353|160|
+50|冷门|kw|xinghai|true|2392|1691|701|
+51|冷门|kw|helloworld|true|327|212|115|
+52|冷门|tx|xinglan|true|5548|5417|131|
+53|冷门|tx|xinghai|false|1845|0|0|后端失败: 触发人机验证
+54|冷门|tx|helloworld|false|8484|3472|5012|ERR:TimeoutError
+55|冷门|kg|xinglan|false|6010|0|0|dispatch to 6s
+56|冷门|kg|xinghai|true|2081|1989|92|
+57|冷门|kg|helloworld|false|6003|0|0|dispatch to 6s
+58|冷门|kw|xinglan|true|553|478|75|
+59|冷门|kw|xinghai|true|2391|1647|744|
+60|冷门|kw|helloworld|true|355|195|160|
+61|冷门|tx|xinglan|false|6014|0|0|dispatch to 6s
+62|冷门|tx|xinghai|false|3059|0|0|后端失败: 触发人机验证
+63|冷门|tx|helloworld|false|3387|2267|1120|application/json
+64|冷门|kg|xinglan|false|6007|0|0|dispatch to 6s
+65|冷门|kg|xinghai|true|2145|2041|104|
+66|冷门|kg|helloworld|true|2879|2830|49|
+67|冷门|kw|xinglan|true|590|473|117|
+68|冷门|kw|xinghai|true|3835|2604|1231|
+69|冷门|kw|helloworld|true|511|309|202|
+70|冷门|tx|xinglan|true|861|702|159|
+71|冷门|tx|xinghai|false|791|0|0|后端失败: 触发人机验证
+72|冷门|tx|helloworld|false|8845|3838|5007|ERR:TimeoutError
+73|无损意图|kg|xinglan|false|6000|0|0|dispatch to 6s
+74|无损意图|kg|xinghai|true|2092|1662|430|
+75|无损意图|kg|helloworld|true|3588|3542|46|
+76|无损意图|kw|xinglan|true|756|556|200|
+77|无损意图|kw|xinghai|true|4085|3342|743|
+78|无损意图|kw|helloworld|true|352|212|140|
+79|无损意图|tx|xinglan|false|6007|0|0|dispatch to 6s
+80|无损意图|tx|xinghai|false|2856|0|0|后端失败: 触发人机验证
+81|无损意图|tx|helloworld|false|7036|2033|5003|ERR:TimeoutError
+82|无损意图|kg|xinglan|true|6022|5919|103|
+83|无损意图|kg|xinghai|true|1699|1649|50|
+84|无损意图|kg|helloworld|true|2743|2693|49|
+85|无损意图|kw|xinglan|true|542|463|79|
+86|无损意图|kw|xinghai|true|2632|1593|1039|
+87|无损意图|kw|helloworld|true|330|191|139|
+88|无损意图|tx|xinglan|true|1222|1018|204|
+89|无损意图|tx|xinghai|false|871|0|0|后端失败: 触发人机验证
+90|无损意图|tx|helloworld|false|6013|0|0|dispatch to 6s

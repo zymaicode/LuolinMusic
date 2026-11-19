@@ -6,10 +6,10 @@
 
 ## 坑 1：Android SDK 路径含空格，Flutter 拒绝
 - 现象：`flutter doctor` 报 "Android SDK location currently contains spaces, which is not supported... causes problems with NDK tools"
-- 原因：SDK 装在 `E:\Program Files\Android\SDK`
+- 原因：SDK 装在 `<ANDROID_SDK_REAL>`
 - 解法：建目录 junction 到无空格路径，并把 `ANDROID_HOME`/`ANDROID_SDK_ROOT` 指向它
   ```
-  cmd /c mklink /J "E:\AndroidSDK" "E:\Program Files\Android\SDK"
+  cmd /c mklink /J "<ANDROID_HOME>" "<ANDROID_SDK_REAL>"
   ```
 - 项目侧：`android/local.properties` 写 `sdk.dir=E:\\AndroidSDK`
 
@@ -19,7 +19,7 @@
   `RepositoriesMode.FAIL_ON_PROJECT_REPOS`；而 md3 的插件模块（fluttertoast / m3e_core / record_android 等）
   在各自 build.gradle 中声明了仓库 → 冲突。
 - 解法（两处都要改）：
-  1. Flutter SDK：`E:\dev\flutter\packages\flutter_tools\gradle\settings.gradle.kts` 改为 `PREFER_PROJECT`
+  1. Flutter SDK：`<FLUTTER_HOME>\packages\flutter_tools\gradle\settings.gradle.kts` 改为 `PREFER_PROJECT`
   2. 项目：`android/settings.gradle.kts` 的 `dependencyResolutionManagement` 改为 `PREFER_PROJECT`
      并保留 `android/build.gradle.kts` 的 `allprojects.repositories`（含 jitpack）
 - 注意：改 SDK 文件属于"改工具链"，**换机器/升级 Flutter 会丢**，需记录在案。
@@ -40,11 +40,11 @@
 - 现象：`Failed to install the following SDK components: ndk;28.2.13676358`；
   随后 Gradle 自动下载长时间挂起（NDK 目录只有 1 个残缺文件，无 source.properties）
 - 处置：
-  1. 删掉残缺目录 `E:\AndroidSDK\ndk\28.2.13676358`
+  1. 删掉残缺目录 `<ANDROID_HOME>\ndk\28.2.13676358`
   2. 用 sdkmanager 手动装（**注意 JAVA_HOME 必须指向真实 JDK 目录**）：
   ```
   $env:JAVA_HOME='C:\Program Files\Java\latest\jdk-21'
-  & 'E:\AndroidSDK\cmdline-tools\latest\bin\sdkmanager.bat' --sdk_root='E:\AndroidSDK' --install 'ndk;28.2.13676358'
+  & '<ANDROID_HOME>\cmdline-tools\latest\bin\sdkmanager.bat' --sdk_root='<ANDROID_HOME>' --install 'ndk;28.2.13676358'
   ```
   3. 装完约 **2173 MB**
 - 坑中坑：`JAVA_HOME` 指向 `C:\Program Files\Java\latest`（是目录但非 JDK 根）会报
@@ -64,7 +64,7 @@
 - 注意：Gradle daemon 会缓存环境，改完先 `Stop-Process java` 再构建。
 
 ## 坑 7：全局 gradle init.gradle 干扰
-- 本机 `C:\Users\ZYM\.gradle\init.gradle` 注入了阿里云镜像 + `allprojects.repositories`，
+- 本机 `$env:USERPROFILE\.gradle\init.gradle` 注入了阿里云镜像 + `allprojects.repositories`，
   会加剧坑 2 的仓库模式冲突。
 - 解法（临时）：构建期间把 init.gradle 改名，构建后恢复。
 
@@ -84,17 +84,17 @@
 
 ## 可复现构建脚本（推荐固化为 toolchain/scripts/build-android.ps1）
 ```powershell
-# 前置：E:\AndroidSDK junction 已建；NDK 28.2 已装；Flutter 在 E:\dev\flutter
-$init='C:\Users\ZYM\.gradle\init.gradle'; $bak="$init.luolin-disabled"
+# 前置：<ANDROID_HOME> junction 已建；NDK 28.2 已装；Flutter 在 <FLUTTER_HOME>
+$init="$env:USERPROFILE\.gradle\init.gradle"; $bak="$init.luolin-disabled"
 if (Test-Path $init) { Move-Item -Force $init $bak }
 try {
   Get-Process java -EA SilentlyContinue | Stop-Process -Force -EA SilentlyContinue
   $env:FLUTTER_STORAGE_BASE_URL='https://storage.flutter-io.cn'
   $env:PUB_HOSTED_URL='https://pub.flutter-io.cn'
-  $env:ANDROID_HOME='E:\AndroidSDK'
-  $env:ANDROID_SDK_ROOT='E:\AndroidSDK'
+  $env:ANDROID_HOME='<ANDROID_HOME>'
+  $env:ANDROID_SDK_ROOT='<ANDROID_HOME>'
   cd '<repo>\testing\android-host\md3Music'
-  & 'E:\dev\flutter\bin\flutter.bat' build apk --debug --flavor lite
+  & '<FLUTTER_HOME>\bin\flutter.bat' build apk --debug --flavor lite
 } finally {
   if (Test-Path $bak) { Move-Item -Force $bak $init }
 }

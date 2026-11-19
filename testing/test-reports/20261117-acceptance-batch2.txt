@@ -1,0 +1,104 @@
+# v0.1.0 验收矩阵 - 洛林侧自动化部分
+# 样本=20 平台=kg/kw/tx 源=xinglan,xinghai,helloworld rate=100ms
+# 已加载源: xinglan, xinghai, helloworld
+# progress: 10/20 rows=9
+# progress: 11/20 rows=18
+# progress: 12/20 rows=27
+# progress: 13/20 rows=36
+# progress: 14/20 rows=45
+# progress: 15/20 rows=54
+# progress: 16/20 rows=63
+# progress: 17/20 rows=72
+# progress: 18/20 rows=81
+# progress: 19/20 rows=90
+
+# RESULT JSON
+{
+  "sampleCount": 20,
+  "totalAttempts": 90,
+  "okAttempts": 62,
+  "coverageAll": 68.9,
+  "byPlatform": {
+    "kg": {
+      "total": 30,
+      "ok": 27,
+      "p95ms": 3858
+    },
+    "kw": {
+      "total": 30,
+      "ok": 28,
+      "p95ms": 3035
+    },
+    "tx": {
+      "total": 30,
+      "ok": 7,
+      "p95ms": 3765
+    }
+  },
+  "byCat": {
+    "热门": {
+      "total": 0,
+      "ok": 0
+    },
+    "冷门": {
+      "total": 0,
+      "ok": 0
+    },
+    "无损意图": {
+      "total": 18,
+      "ok": 12
+    },
+    "VIP意图": {
+      "total": 36,
+      "ok": 26
+    },
+    "下架意图": {
+      "total": 36,
+      "ok": 24
+    }
+  },
+  "p95OkMs": 3765
+}
+
+# 明细（前40行）
+seq|cat|platform|source|ok|ms|err
+1|无损意图|kg|xinglan|true|3858|
+2|无损意图|kg|xinghai|true|668|
+3|无损意图|kg|helloworld|true|2007|
+4|无损意图|kw|xinglan|true|363|
+5|无损意图|kw|xinghai|true|4096|
+6|无损意图|kw|helloworld|true|309|
+7|无损意图|tx|xinglan|false|3974|application/json
+8|无损意图|tx|xinghai|false|1813|后端失败: 触发人机验证
+9|无损意图|tx|helloworld|false|2979|application/json
+10|无损意图|kg|xinglan|true|3499|
+11|无损意图|kg|xinghai|true|2596|
+12|无损意图|kg|helloworld|true|2012|
+13|无损意图|kw|xinglan|true|365|
+14|无损意图|kw|xinghai|true|2407|
+15|无损意图|kw|helloworld|true|333|
+16|无损意图|tx|xinglan|false|6013|dispatch to 6s
+17|无损意图|tx|xinghai|false|2370|后端失败: 触发人机验证
+18|无损意图|tx|helloworld|false|6897|ERR:TimeoutError
+19|VIP意图|kg|xinglan|false|6014|dispatch to 6s
+20|VIP意图|kg|xinghai|true|1903|
+21|VIP意图|kg|helloworld|true|2033|
+22|VIP意图|kw|xinglan|true|384|
+23|VIP意图|kw|xinghai|true|2625|
+24|VIP意图|kw|helloworld|true|216|
+25|VIP意图|tx|xinglan|true|480|
+26|VIP意图|tx|xinghai|false|700|后端失败: 触发人机验证
+27|VIP意图|tx|helloworld|true|3765|
+28|VIP意图|kg|xinglan|true|2620|
+29|VIP意图|kg|xinghai|true|3249|
+30|VIP意图|kg|helloworld|true|2403|
+31|VIP意图|kw|xinglan|true|406|
+32|VIP意图|kw|xinghai|true|2455|
+33|VIP意图|kw|helloworld|true|319|
+34|VIP意图|tx|xinglan|true|1088|
+35|VIP意图|tx|xinghai|false|720|后端失败: 触发人机验证
+36|VIP意图|tx|helloworld|false|6964|ERR:TimeoutError
+37|VIP意图|kg|xinglan|true|3727|
+38|VIP意图|kg|xinghai|true|1791|
+39|VIP意图|kg|helloworld|true|1889|
+40|VIP意图|kw|xinglan|true|255|
