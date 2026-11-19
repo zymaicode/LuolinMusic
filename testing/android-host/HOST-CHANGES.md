@@ -13,7 +13,7 @@ robocopy "<repo>\open-source\md3Music" "<repo>\testing\android-host\md3Music" /E
 attrib -R "<repo>\testing\android-host\md3Music\*.*" /S /D
 
 # 3) 创建无空格 SDK junction
-cmd /c mklink /J "E:\AndroidSDK" "E:\Program Files\Android\SDK"
+cmd /c mklink /J "<ANDROID_HOME>" "<ANDROID_SDK_REAL>"
 
 # 4) 应用下列改动
 # 5) flutter pub get && flutter build apk --debug --flavor lite
