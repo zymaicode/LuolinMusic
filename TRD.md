@@ -1,6 +1,7 @@
 # TRD.md — 技术需求文档
 
-> 版本：v2（定位定稿版）｜更新：2026-11-15
+> 版本：v3（工程加固版）｜更新：2026-11-17
+> v3 变更：新增保活状态机(§7.1b)、混合歌单、系统歌单、智能预取、并发抢答的正式记录；工程加固与测试门禁提升。
 
 ## 1. 技术基础与既有事实（已核实）
 | 项 | 结论 |
@@ -161,6 +162,25 @@ cloud_op(
 | hash 完全相同（同源同音质） | 直接命中，跳过评分 |
 阈值：**≥80 静默采用 / 60~79 询问 / <60 不采用**。
 
+### 7.1b 保活状态机（T-012，PRD F-004，2026-11-17 补细）
+> 成员级（每条落雪歌曲）存活等级，输入=取链结果+候选池+健康度，输出=等级+迁移事件。纯 Dart 逻辑、可单测、可逆。
+
+| 等级 | 判定 | UI 表现 |
+|---|---|---|
+| A 稳定 | 当前源可播 且 候选池同 Recording 有效副本 ≥2 | 正常播放，无角标 |
+| B 需关注 | 当前源取链失败，但候选池/另一源有 ≥80 分可播实体 | 灰化+角标，不打扰，不自动切换 |
+| C 已失联 | 全源找不到可播实体（候选池空或全失败） | 灰化保留，**绝不删除**（R-5）|
+| D 待确认 | 有 60~79 分疑似候选 | 不打断提示，用户确认后转 L3 绑定 |
+
+**迁移规则**：
+- 取链成功 → A（若候选≥2）或保持当前；候选不足降 B。
+- 取链失败 → 查候选池：有≥80分可播→B；有60~79→D；都无→C。
+- C→B/A：用户重新取链成功或巡检探活恢复时升级。
+- **任何迁移都不删除成员/不自动换源**（R-2/R-4/R-5）；状态只驱动 UI 标注与引导。
+- 冷却：C 级成员探活间隔 ≥10min（与源熔断冷却对齐），避免反复探测打扰。
+
+**落点**：`lib/services/lin/lin_alive_state_machine.dart`（独立服务）；事件由 player_provider 取链结果 + CandidatePool 驱动；等级写入成员级 Map（key=Song.id），全源面板/列表徽章读取展示。
+
 ### 7.2 探测预算调度（健康度驱动）
 ```
 优先级 = 播放紧迫度 × 上次失败 × 源健康度 ÷ 冷却时间
@@ -183,6 +203,13 @@ cloud_op(
 ③ 人工确认（一次确认 → 写 L3 永久绑定）
 ```
 身份分层：L0 ISRC/fileId/指纹 → L1 标题+歌手+专辑+时长 → L2 标题+歌手 → L3 用户确认。
+
+**同平台多源并发抢答（2026-11-17，T-022，治 M2a）**：
+- 同 platform 的多个取链源（内置+导入）**并发 dispatch**（并发上限 3），首个「内容级探测通过」者获胜，其余**取消**（`LinRuntime` 的 callId 通道保证并发不串扰，已核实 :257-275）。
+- 取消：胜出后对在途 dispatch 调用 `Completer` 完成空结果或忽略回传（JS 侧 lx.request 由宿主代理可 cancelHttp；WebView 侧以 callId 丢弃回包）。
+- **只在同一platform内抢答**，不跨平台借用（跨平台映射返回试听片段，R-2 已废止）。
+- 收益：串行「快但常超时的源」拖累 P95（实测 xinglan 超时17次）→ 并发后慢源不阻塞快源，P95 目标 ≤3s。
+- 落点：`luolin_source_service.dart` 的 `resolve()`（Android）、`url-resolver.mjs`（sidecar 侧已有雏形）。
 
 ### 7.4 local-first + outbox
 - 本地立即生效（乐观 UI），`cloud_op` 入队后台消费。
@@ -358,6 +385,20 @@ ops ────┼─ 本地 HTTP API → 自定义客户端
 - 去重按 **L1 身份**（非 uid），避免换源后重复。
 - 报告需给出：可上云 M / 仅落雪 K / 找不到 X，并可对失败项重试。
 - 不自动加封面（跨平台 CDN 可能防盗链）。
+
+**实现落点（2026-11-17，T-030/T-031）**：
+- 解析层 `testing/lx-adapter/import-playlist-parse.mjs`：输入归一 → 平台识别(tx/wy/kw/kg) → **按需动态 import**
+  对应 songList（静态 import 全部会被无关平台的缺失依赖拖垮）→ getListDetail → 归一曲目列表。
+- 匹配层 `testing/lx-adapter/import-playlist-match.mjs`：对每首用落雪搜索取候选 → 标题/歌手/时长评分
+  （≥80 精确 / 60~79 疑似 / <60 缺失）→ 预览报告。**只读不写入**（导入落点由调用方决定）。
+- 真实验证：QQ 歌单「晨跑活力站」解析 35 首；5 首抽样匹配 4 精确 + 1 缺失（Live 版正确排除，R-2）。
+- 当前为脚本层验证；UI 向导接入待后续。
+
+**UI 接入决策（2026-11-17，YG 拍板 4 点）**：
+1. **位置**：现有 `ImportPlaylistPage`（"我的收藏→导入外部歌单"）加第三个 Tab「洛林链接」，零新入口、用户无感。
+2. **解析引擎**：`entry.js` re-export `sources[p].songList.getListDetail`（不改 vendor 源码）→ 重建 bundle → `runtime.html` 加 `window.__linSongList` 桥（仿 `__linSearch`）→ `LinRuntime` 加 Dart 方法。WebView 跑落雪 songList。
+3. **落点**：新建本地混合歌单（LocalPlaylistRepository），默认名 = 三方分享的歌单 `info.name`，用户可改。不写云（R-1）。
+4. **源选择三模式**：解析后逐首探测酷狗有无可播源——酷狗有则默认勾酷狗、无则勾洛林；UI 支持「全酷狗 / 全落雪 / 按歌曲勾选」。默认值只是预选，用户可改（不违反 R-4 不代用户决定）。
 
 ## 15. 歌词格式来源矩阵
 | 源 | 逐字格式 | 落地方式 |
@@ -583,6 +624,12 @@ lx.on('request', async ({ source, action, info }) => {
 内置源同样进入 `provider_id × platform` 二维健康度、熔断与探测预算体系。
 社区源随时可能失效；**内置只解决"开箱有源"，长期可靠性来自治理层**。
 
+**巡检闭环（2026-11-17，T-081）**：
+- 音源管理页打开时 + 每 24h 后台（受电池优化约束），对已启用源做一次样本歌曲探活（`_probe`），更新 health 的 lastOkAt/lastFailAt。
+- 连续失败 → 熔断（已有）；**过期未验证**（lastOkAt 超过阈值）→ 标"待验证"而非直接判死。
+- **失效不删数据**：探活失败只标注 + 提示"重新导入/替换"，绝不自动删除源配置或用户歌单（R-5）。
+- 引导：全源可用性面板（F-015）展示失效源 + 一键跳音源页导入。
+
 ### 22.7.6 实测筛选与出厂源清单（2026-11-17，T-087）
 
 > 首版内置社区源 huibq 上游 503 → 洛林歌曲全部播不了。改为**实测筛选**，不看"链接是否活着"。
@@ -735,6 +782,26 @@ source_health(provider_id TEXT, platform TEXT, window_start INT, ok INT, fail IN
 规则：
 1. **仅在 beta 通道启用**；正式版代码路径中不存在上传播口。
 2. 上传前**本地脱敏**（复用铁律 3 的脱敏规则）+ 大小上限（如 512KB/次）。
+
+## 31. 播放页风格系统（v0.4.0 / PRD F-022，2026-11-17）
+
+**枚举 + 工厂（非布尔）**：`PlayerStyle { md3, am, lin }`，ThemeProvider 加 `playerStyle` getter/setter，
+持久化键 `player_style`（string，兼容旧 `use_am_style_player` bool 单向迁移）。
+`useAmStylePlayer` 保留为派生 getter（`playerStyle == am`），避免改动宿主 100+ 处引用。
+
+**切换不中断（F-022 硬约束）**：所有风格共用同一 player_provider；切换只换视图层，不动播放状态。
+路由工厂按 playerStyle 选 FullPlayer / FullPlayerAm / StyleLin。
+
+**本轮 StyleLin 策略（YG 拍板方式二）**：先复用现有 MD3 布局占位（StyleLin 路由指向 FullPlayer，
+保证三风格可切换且不中断播放）；视觉与动效（唱片旋转/切碟/逐字歌词布局）下一轮精修。
+
+## 32. 歌词行选中播放（v0.4.0 / PRD F-025）
+
+两级确认：单击歌词行→选中（行尾出现播放按钮，**不立即跳转**）→点按钮才 seek。
+- 选中期间暂停自动跟随、豁免 5s 自动回弹；点播放后恢复跟随。
+- 逐字取该行首字 startTime，逐行取行首；取消选中：点空白/滚走/超时3~5s。
+- seek 失败回退重起播到该位置；无障碍读出"第N行，时间2:15，从此处播放"。
+- 复用 apple_lyrics_view.dart 的 onSeek 基础，把"点即跳"升级为两级确认。
 3. 端点公开后必须：**限流**（每设备/每小时）+ **签名**（HMAC(appSecret, payload)）+ 服务端校验，防刷。
 4. 用户可查看"将上传什么"（关于页 → 遥测说明 → 预览本次载荷）。
 5. 失败静默（不影响使用），本地保留待下次尝试。
@@ -828,10 +895,10 @@ source_health(provider_id TEXT, platform TEXT, window_start INT, ok INT, fail IN
 ### 37.1 环境现状（已核实）
 | 项 | 状态 |
 |---|---|
-| Android SDK | ✅ 实际使用 **`E:\AndroidSDK`**（junction 到原路径） |
+| Android SDK | ✅ 实际使用 **`<ANDROID_HOME>`**（junction 到原路径） |
 | adb 设备 | ✅ **真机已连接**（`adb devices` → 1 台 device 状态） |
 | Java | ✅ 21 |
-| Flutter/Dart | ✅ `flutter 3.50.0`（Dart 3.14）装于 `E:\dev\flutter` |
+| Flutter/Dart | ✅ `flutter 3.50.0`（Dart 3.14）装于 `<FLUTTER_HOME>` |
 | Gradle | ✅ 9.5.0（腾讯镜像；注意只改 `distributionUrl=` 行，被注释的同名行不用动） |
 | AGP | ✅ 9.3.1 |
 | NDK | ✅ 28.2.13676358（`sdkmanager` 装，2173MB） |
@@ -840,9 +907,9 @@ source_health(provider_id TEXT, platform TEXT, window_start INT, ok INT, fail IN
 | 构建命令 | `flutter build apk --debug --flavor lite`（lite 免 `mss-model.tflite`） |
 
 **SDK 路径说明（必需，否则构建必失败）**：
-原路径 `E:\Program Files\Android\SDK` **含空格**，Gradle/CMake 会解析出错。
-已建目录联接：`mklink /J E:\AndroidSDK "E:\Program Files\Android\SDK"`，
-所有构建脚本统一用 `ANDROID_HOME=E:\AndroidSDK` / `ANDROID_SDK_ROOT=E:\AndroidSDK`。
+原路径 `<ANDROID_SDK_REAL>` **含空格**，Gradle/CMake 会解析出错。
+已建目录联接：`mklink /J <ANDROID_HOME> "<ANDROID_SDK_REAL>"`，
+所有构建脚本统一用 `ANDROID_HOME=<ANDROID_HOME>` / `ANDROID_SDK_ROOT=<ANDROID_HOME>`。
 
 ### 37.2 挂载点（已定位）
 md3 的在线歌曲取链集中在 `KugouApiClient().getSongUrlWithFallback(...)`，**全库 15 处调用**（`player_provider.dart` 14 处 + `dlna_provider.dart` 1 处）。
@@ -946,3 +1013,13 @@ assets/lin/  (真机已验证)
 | 后台存活 | WebView 可能被回收 → 需重建 + 状态重放 |
 | 源脚本兼容 | 依赖 `lx.version='2.0.0'`，个别脚本要求更高版本 |
 | 构建复杂度 | md3 含 Rust 子服务（`libkugou_server.so`）+ `third_party/just_audio`，构建链较重 |
+
+## 38. 自动智能切源（C方案，2026-11-18）
+目标：候选池+音源池自动匹配最优候选/音源、智能切换、用户无感（YG 定调）。
+
+- **触发**：`_resolveLinUrl` 当前源取链失败（非 silent、非限流）→ `_trySwitchCandidate`。
+- **候选**：候选池同 recordingId 且同 variant（`CandidatePool.sameRecording` 硬约束，R-2）中评分≥80、sourceTag 不同的强候选，最多试 3 个。
+- **主动发现**：候选池空时 `LinCandidateDiscovery.discover` 跨 kg/kw/tx/wy/mg 并发 search（总超时 6s），把同曲同版本结果补池（等价落雪 findMusic）。
+- **无感切换**：成功后 `_LinPlayResult.switchedSong` 携带候选元数据，播放路径用 `baseSong.copyWith(url:)`；歌名/封面/时长不变。
+- **红线**：跨平台同曲（kg版→tx版）=同实体，允许自动切；跨 variant（→Live/翻唱）绝不静默（R-2）；限流不切（防打爆）。
+- **落点**：`lib/services/lin/lin_candidate_discovery.dart`（新）、`player_provider._trySwitchCandidate`。铁律10可逆。

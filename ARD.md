@@ -15,7 +15,7 @@
 | M2 | 技术方案定稿（P1 音源实测 + 适配层验证 + 架构确认）→ **v0.0.1** | ✅ 已完成（2026-11-16） |
 | M2a | **Android 内核跑通（A1~A5）**：构建环境 / WebView 承载 lx.* / 取链 / crypto 桥 / 源治理层 | ✅ 已完成（2026-11-16） |
 | M2b | **洛林搜索源落地**：musicSdk 打包进 WebView（A-2）+ 双源并列展示（A-3） | ✅ 已完成（2026-11-16） |
-| M3 | **v0.1.0 Android**：双源并列搜索 + 逐条取链 + 全源面板（验证核心假设）；**v0.2.0 Android**：混合歌单 + 存活等级；**v0.6.0 Windows**：EchoMusic 打通 | ✅ v0.1.0 功能完成（搜索+取链+全源面板均通），待跑 §10.1 量化验收矩阵 |
+| M3 | **v0.1.0 Android**：双源并列搜索 + 逐条取链 + 全源面板（验证核心假设）；**v0.2.0 Android**：混合歌单 + 存活等级；**v0.6.0 Windows**：EchoMusic 打通 | ✅ v0.1.0 功能+验收+三项优化(并发抢答/巡检/预取TTL)全完成；红线M1b/M3/M4/M5达标；M2a经并发抢答复测P95=919ms已达标；覆盖率受生态制约未达95%(非代码缺陷)；混合歌单仓储+候选池已建；下一 v0.2.0 |
 | M4 | **v0.3.0** 智能导入 + AI 操作引擎；**v0.4.0** 第三套播放页 + 歌词交互 | 待开始 |
 | M5 | **v1.0.0 前置**：双端同步 + 接力播放 | 待开始 |
 | M6 | **v1.0.0 开源发布**（AGPL-3.0、社区文档、发版检查清单、双轨分发就绪） | 待开始 |
@@ -33,35 +33,36 @@
 | T-008 | lx-adapter 适配层验证 | TRD §3.2 | ✅ 已完成 | Node 侧 4/5 平台搜索通过（kg/kw/tx/mg）；真机同样 4/4 |
 | T-009 | Windows 端打通（child_process + 插件 final-fallback） | TRD §3.3 | 待开始 | 依赖 T-008 |
 | T-010 | Android 端打通（**实际采用 WebView 承载**，非 QuickJS） | TRD §37.3 | ✅ 已完成 | 方案变更见 R-WebView 备注；A1~A5 全部完成 |
-| T-011 | 治理层数据模型与候选池 | TRD §6/§7 | 待开始 | — |
-| T-012 | 保活状态机（A/B/C/D 迁移与冷却） | PRD F-004 | 待开始 | TRD 待补细 |
-| T-013 | 混合歌单本地层（Android，接预留模型） | PRD F-002 | 待开始 | — |
+| T-011 | 治理层数据模型与候选池 | TRD §6/§7 | ✅ 已完成(核心) | CandidatePool：L1身份recordingId+variant隔离+TRD7.1评分+阈值；内存可重建 |
+| T-012 | 保活状态机（A/B/C/D 迁移与冷却） | PRD F-004 / TRD §7.1b | ✅ 已完成 | LinAliveStateMachine：取链结果+候选池驱动A/B/C/D迁移、C级10min冷却、L3绑定直达A、事件流；5单测通过；真机面板显示B关注3首。只标注不删数据不换源(R-2/R-5) |
+| T-013 | 混合歌单本地层（Android，接预留模型） | PRD F-002 | ✅ 已完成(仓储层) | LocalPlaylistRepository：单一容器+成员级真值分流+完整快照+schema单向升级；UI接入待后续 |
 | T-014 | 混合歌单本地层（Windows，从零新建） | PRD F-002 | 待开始 | EchoMusic 无本地歌单 |
 | T-015 | outbox 云操作队列（local-first + 刹车） | TRD §7.4 | 待开始 | — |
 | T-016 | ~~自动替换开关~~ → **双源并列展示开关** | PRD F-008 | 待开始 | R35 后语义变更：不再有"替换"，改为并列展示开/关 |
 | T-017 | 双端同步（仅落雪部分 + 墓碑 + L3） | PRD F-010 | 待开始 | 载体待选 |
 | T-018 | 根仓库 git init 与 v0.0.1 基线 | CLAUDE.md | ✅ 已完成 | GitHub LuolinMusic（私有）已推送；当前 HEAD 13ab8bc |
-| T-019 | 环境检查（env-check.ps1） | TRD §11 | ✅ 已完成 | Flutter 3.50 已装于 E:\dev\flutter |
+| T-019 | 环境检查（env-check.ps1） | TRD §11 | ✅ 已完成 | Flutter 3.50 已装于 <FLUTTER_HOME> |
 | T-020 | open-source 洁净度校验脚本 | AGENT.md | ✅ 已完成 | 4 仓全洁净 |
 
 | T-021 | 切源体验 4 项硬指标定标准（转圈/爆音/位置/歌词） | PRD F-012 | 待开始 | 验收基准 |
-| T-022 | 并发抢答 vs 串行选型（请求成本模型） | TRD §7.3 | 待开始 | 影响起播架构 |
+| T-022 | 并发抢答 vs 串行选型（请求成本模型） | TRD §7.3 | ✅ 已完成 | 已选并发(T-090)，真机P95 5417→919ms |
 | T-023 | 独占输出/直通模式的格式回退策略 | TRD §11 | 待开始 | 结构性矛盾 |
 | T-024 | F-015 全源可用性面板 | PRD F-015 | ✅ 已完成（见 §3 末 T-024 行） | 只读视图；2026-11-17 落地 /lin_source_health |
 | T-025 | F-016 一键全源体检 | PRD F-016 | 待开始 | 受全局限速 |
 | T-026 | F-017 切换原因解释（复用诊断日志） | PRD F-017 | 待开始 | 可解释性 |
 | T-027 | F-018 时间轴偏移自学习 | PRD F-018 | 待开始 | 治歌词漂移 |
-| T-028 | F-019 智能预取 | PRD F-019 | 待开始 | 纳入预算 |
+| T-028 | F-019 智能预取 | PRD F-019 | ✅ 已完成(洛林部分) | 洛林预取+25min TTL(T-092)；酷狗CDN预取本就有 |
 | T-029 | F-020 双端接力播放 | PRD F-020 | 待开始 | 成本高，P3 |
 
-| T-030 | F-021 跨平台歌单解析与导入（复用 LX songList） | PRD F-021 | 待开始 | 解析层白捡 |
-| T-031 | F-021 跨平台匹配与导入向导（预览/落点/报告） | PRD F-021 | 待开始 | 依赖 T-030 |
-| T-032 | F-022 洛林播放页规格 v1（四家最小必要集合成，**并存不替换**） | PRD F-022 | 待开始 | 先出规格再写码 |
-| T-033 | F-022 第三套风格实现（StyleLin + 枚举注册表，共用 player_provider） | PRD F-022 | 待开始 | 与旧两套并存 |
+| T-030 | F-021 跨平台歌单解析与导入（复用 LX songList） | PRD F-021 | ✅ 已完成 | WebView桥+重建bundle；真机解析35首 |
+| T-031 | F-021 跨平台匹配与导入向导（预览/落点/报告） | PRD F-021 | ✅ 已完成 | 导入页第三Tab；源四模式；真机端到端 |
+| T-032 | F-022 播放页风格规格 v1 | PRD F-022 / TRD §31 | ✅ 已完成 | TRD §31定稿：三值枚举PlayerStyle(md3/am/lin)+工厂+切换不中断；StyleLin本轮复用MD3占位 |
+| T-033 | F-022 第三套风格+枚举注册表（共用player_provider） | PRD F-022 / TRD §31 | ✅ 已完成 | ThemeProvider三值枚举+设置三卡+路由工厂；StyleLin=复用FullPlayer全部能力+LinDiscArtwork黑胶唱片(20s/圈单测3项+唱针400ms落臂+中心标签)；切换不中断；真机黑胶视觉验证通过 |
 | T-034 | F-023 MCP/HTTP 统一操作引擎（读+干跑优先） | PRD F-023 | 待开始 | 参考 md3 modules/mcp |
 | T-035 | F-024 指令 DSL + 规则文档 + dry-run 执行入口 | PRD F-024 | 待开始 | 与 T-034 共用引擎 |
 
-| T-036 | F-025 歌词行选中播放（两级确认 + 跟随状态机） | PRD F-025 | 待开始 | 已有 onSeek 基础 |
+| T-036 | F-025 歌词行选中播放（两级确认+跟随状态机） | PRD F-025 / TRD §32 | ✅ 已完成 | AppleLyricsView+LyricsView双组件接入twoStepSeek：单击选中(暂停跟随/豁免回弹)+行尾播放按钮+无障碍语义；默认启用、尊重doubleTapToJump设置；analyze通过 |
+| T-096 | F-027 音源治理可视化面板 | PRD F-027 | ✅ 已完成 | LinGovernancePage三模块可视化：音源池(源卡+平台chips+启停开关+成功率)、健康度(源×平台二维成功率/连败/熔断/待验证)、候选池(Recording分组+副本/评分/来源+清理)；三模块补只读快照接口(不污染_health)；真机三模块全验证；gate-check 4门全绿 |
 | T-037 | 账号模型与数据归属（owner_account / outbox 按账号隔离 / 缓存失效） | TRD §18 | 待开始 | 退出登录不删歌单 |
 | T-038 | 灰化原因标签与多次点击引导 | PRD F-009 | 待开始 | 点击无效不打扰 |
 | T-039 | 数据生命周期（TTL/compaction/50MB 上限） | TRD §19 | 待开始 | 防半年后爆炸 |
@@ -82,7 +83,7 @@
 | T-052 | "我喜欢"系统歌单（混合成员 + 云端收藏分离） | PRD §4.11 | 待开始 | 统一体验 |
 
 | T-053 | 命名消歧（酷狗 / 洛林·酷狗）全链路落地 | TRD §26 | 待开始 | UI+文档+日志 |
-| T-054 | 二维健康度 (provider_id, platform) | TRD §27.2 | 待开始 | 防误判坏源 |
+| T-054 | 二维健康度 (provider_id, platform) | TRD §27.2 | ✅ 已完成 | scriptId|platform 二维key，T-085 起就有 |
 | T-055 | 导入源生命周期（本地存储/更新确认/启停/审计） | TRD §28 | 待开始 | 更新需用户确认 |
 | T-056 | 搜索交互细节（显式全源/去重/着色预算/防抖） | TRD §29 | 待开始 | — |
 
@@ -135,6 +136,16 @@
 | T-087 | 实测筛选并内置稳定洛林源（星澜/星海/HelloWorld） | TRD §22.7 / T-081 | ✅ 已完成 | 网络检索+沙箱真实取链实测；3源返回真酷狗CDN 206/audio/mpeg；移除失效huibq；真机冷启动加载3/3 |
 | T-088 | 健康度修正：LinUrlProbe 内容级探测后才记 OK | TRD §7.5/§7.6 | ✅ 已完成 | Range 探测 200/206+audio/* 才记 OK；真机 xinghai 瞬时失败如实记 0% |
 | T-024 | F-015 全源可用性面板（只读 + 音源页入口） | PRD F-015 | ✅ 已完成 | /lin_source_health 独立页，展示平台/健康度/实测；真机两源实测 OK |
+| T-090 | A 并发抢答取链（治 M2a） | TRD §7.3 | ✅ 已完成 | resolve改并发(上限3/先探测通过者胜/callId丢弃在途)；真机复测P50=346ms/P95=919ms(16样本/0失败)，较串行5417ms提速5.9倍，M2a达标 |
+| T-091 | B 社区源巡检闭环（治 M1 覆盖） | TRD §22.7 / T-081 | ✅ 已完成 | health加needsRevalidation(24h)、音源页标⚠️待验证、bootstrap冷启3s后并发2探活；失效只标注不删(R-5) |
+| T-092 | C 洛林源首包预取+TTL（治 M2b） | PRD F-019 | ✅ 已完成 | 预取写回记_linPrefetchAt、25min TTL过期重取；即时取链也记时；静默失败 |
+| T-093 | 混合歌单 UI 接入（用户无感） | PRD F-002 / T-013 | ✅ 已完成 | **已改到"我的收藏"页**：本地歌单混入"我创建的歌单"分组，点进去标准PlaylistPage、走localSongs不调云端(实测0次)、未登录也显示；真机TestMix 113首。音源页特殊入口已移除 |
+| T-094 | 候选池接入播放失败再生 | PRD F-005/F-012 / T-011 | ✅ 已完成 | 搜索结果两两归池(同身份+同variant)；失败灰化标签显示'另有N个同曲候选源'；**只提示不自动切换(R-2)** |
+| T-095 | 存活等级 SQLite 持久化（schema版本+单向升级） | TRD §6/T-012 | ✅ 已完成 | LinGovernanceDb(lin_governance.db,schema v1单向升级)；bootstrap冷启loadInto+事件驱动saveLevel；重启不丢 |
+| T-052 | "我喜欢"系统歌单（混合成员+云端收藏分离） | PRD §4.11 | ✅ 已完成 | LocalPlaylistRepository加sys:favorite(洛林成员完整快照仅本地)；toggleFavorite洛林分支**绝不调addPlaylistTracks(R-1)**；真机红心实心+云写0次 |
+| T-037 | 账号模型与数据归属（owner_account+缓存隔离） | TRD §18 | ✅ 已完成(洛林侧) | 洛林成员设备资产本就跨账号(PRD §4.8)；切账号invalidateCache防红心态残留；不写云天然满足 |
+| T-030 | 智能歌单导入-解析层（复用LX songList） | PRD F-021 / TRD §14 | ✅ 已完成 | entry.js加getPlaylist re-export(不改vendor源码)+重建bundle+__linSongList桥+LinRuntime+Dart解析服务；真机粘贴QQ链接解析晨跑活力站35首 |
+| T-031 | 智能歌单导入-向导UI（预览/落点/报告） | PRD F-021 | ✅ 已完成 | 导入页第三Tab「洛林链接」：歌单名(三方原名可改)+源四模式+逐首勾选；酷狗探测35首中33有源默认勾选正确；新建本地混合歌单；真机端到端通过 |
 
 状态取值：待开始 / 进行中 / 测试中 / 已完成 / 阻塞
 
@@ -148,7 +159,7 @@
 - **2026-11-15（播放页改为并存）**：F-022 由"重构"改为"**新增第三套风格 + 可切换**"（复用 md3 已有 `use_am_style_player` 机制，升级为枚举注册表）；新增 F-025 歌词行选中播放（已有 `onSeek` 基础，改为"两级确认"）。成本降一档，风险由"摘器官"降为"加器官"。
 - **2026-11-15（文档同步）**：五项文档同步至 R14；CLAUDE 增决策索引，AGENT 增安全规则与 UI 规则，PRD 增跨端功能矩阵与 Open Questions 收敛，TRD 增 §12~§17；
 - **2026-11-15（取链源与搜索细节）**：确认 11 条（导入源适用范围上 UI、取链源选择策略、二维健康度、显式全源搜索、去重口径、着色预算、体检分离、更新确认、启停与删除分离、离线可用、**"酷狗"两义命名消歧**）；TRD 扩至 §29。
-- **2026-11-16（Android 构建环境打通）**：8 个坑逐个排除 —— SDK 路径含空格（junction 到 E:\AndroidSDK）、仓库模式冲突、Gradle 9.1→9.5.0、AGP 9.0.1→9.3.1、NDK 28.2 缺（sdkmanager 装 2173MB）、JAVA_HOME 指向非 JDK 根、storage.googleapis.com 被重置（换腾讯镜像）、缺 mss-model.tflite（用 --flavor lite）。产出 app-lite-debug.apk 182MB。
+- **2026-11-16（Android 构建环境打通）**：8 个坑逐个排除 —— SDK 路径含空格（junction 到 <ANDROID_HOME>）、仓库模式冲突、Gradle 9.1→9.5.0、AGP 9.0.1→9.3.1、NDK 28.2 缺（sdkmanager 装 2173MB）、JAVA_HOME 指向非 JDK 根、storage.googleapis.com 被重置（换腾讯镜像）、缺 mss-model.tflite（用 --flavor lite）。产出 app-lite-debug.apk 182MB。
 - **2026-11-16（A2/A3：WebView 承载 lx.*）**：纯 JS 版 lx.* 契约 11/11 通过，含自实现 inflate 与 node:zlib **逐字节一致**。真机拿到真实 hash `B3A52A7A958BF0AED0EBFBA2E9A818B7`。踩坑：`LinBridge.channel()` 应为 postMessage；`runJavaScriptReturningResult` 无法解析 Promise（必须 callId + 通道回填）；脚本读 `globalThis.lx` 而非参数。
 - **2026-11-16（重大事故：文件截断）**：用「read 全文→替换→write 全文」改 `app.dart`（3773 行），但 `read` 默认只读 2000 行 → 文件被截成 1008 行，路由全丢。靠 `open-source/` 原件恢复。**新增 AGENT.md §4.1 硬规矩：>500 行禁止整文件重写，只用 edit，改完核对行数。**
 - **2026-11-16（crypto 桥）**：确认同步语义不可省 → 纯 JS MD5（17/17）+ 宿主 Rust `/lin/crypto` 承 aes/rsa。踩坑：AES `shiftRows` 取错源数组（加密碰巧对、只有解密暴露）；`mixColumns` 逆变换误以为要反向索引；缺 PKCS#7 填充导致 eapi 密文错、上游无限重试。
@@ -188,13 +199,32 @@
 | 2026-11-16 | **T-086 冷启动自动加载洛林源**：新增 LuolinSourceBootstrap 挂 runBootstrap，后台加载全部已启用源（此前只有进音源页才 loadScript，导致冷启动点播必失败）；区分'未配置取链源'与'源失败'文案。真机 loaded 1/1 | TRD §22.7 / ARD T-086 |
 | 2026-11-17 | **T-087 内置稳定洛林源**：网上检索+逐个真实取链实测，选定星澜/星海/HelloWorld（真酷狗CDN 206/audio/mpeg/MP3魔数）；识别并排除假源 qingliang（固定URL会播错歌，违R-2）；移除失效 huibq(503)；3源内置 assets/lin/sources，真机冷启动加载3/3 | TRD §22.7 / T-081 / ARD T-087 |
 | 2026-11-17 | **T-087b 真机播放打通**：用户解锁真机后逐层定位「取链成功但播不出声」——真机 curl QQ 直链 206 可达→定位 Android 明文白名单缺 `qqmusic.qq.com`；network_security_config 放行后 ExoPlayer posUs 1s→8s 持续推进、buffered 64MB、isLoading=false，**洛林歌曲真出声**。另发现 helloworld 直链 ServerTimeout 健康度虚高 88%，真机停用让 xinglan 上位。 | network_security_config / ARD T-087 |
+| 2026-11-17 | **v0.3.0 智能导入解析层+匹配层（T-030/T-031 脚本验证）**：import-playlist-parse.mjs(按需动态import落雪songList，真实QQ歌单解析35首)、import-playlist-match.mjs(标题/歌手/时长评分预览报告，5首抽样4精确1缺失/Live版R-2隔离)。TRD §14补实现落点。**UI接入待做**：解析层是Node脚本，真机App需Dart侧给runtime.html加__linSongList桥接后重实现，属下一步。gate-check 4门全绿。 | PRD F-021 / TRD §14 / ARD |
+| 2026-11-17 | **工程加固轮（文档/健壮性/测试/门禁）**：①五项文档更新到v3最新实况(PRD/TRD v3、CLAUDE §8、AGENT §14门禁)；②健壮性：探活失败不再记健康度fail(避免样本偏差污染)、候选池加24h TTL+12/500上限+prune；③清理冗余空骨架source-matrix.mjs；④测试：洛林模块从仅状态机5测→18测(状态机7+候选池5+probe6)，probe抽出classify纯函数可测；⑤验收门禁：AGENT §14五道门+toolchain/scripts/gate-check.ps1(纯ASCII无硬编码路径,4门全绿)。全量analyze 0 error。 | 五项文档 / ARD |
+| 2026-11-17 | **v0.3.0 智能导入 UI 接入完成（T-030/T-031 端到端）**：YG拍板4点全落地——位置(导入页第三Tab)、解析引擎(entry.js加getPlaylist不改vendor源码+重建bundle+__linSongList桥+Dart解析服务)、落点(新建本地混合歌单/三方原名可改)、源选择(智能推荐默认酷狗有源勾选/全酷狗/全洛林/逐首勾选)。真机：粘贴QQ链接解析晨跑活力站35首、33首酷狗有源、Live版洛林、导入持久化重启可见；修导入后notifier即时刷新。gate-check 4门全绿。 | PRD F-021 / TRD §14 / ARD |
+| 2026-11-17 | **治理层持久化+系统歌单+账号模型（T-095/T-052/T-037）**：①LinGovernanceDb存活等级SQLite持久化(schema v1+单向升级+冷启载入+事件驱动保存)；②"我喜欢"系统歌单：洛林成员红心只存本地sys:favorite，**真机验证酷狗云写接口0次(R-1)**、红心实心持久化；③切账号重置本地歌单缓存(洛林成员设备资产跨账号)。flutter analyze 0 error、APK构建安装通过。T-030/T-031智能导入留下一轮。 | PRD §4.11 / TRD §6/§18 / ARD |
 | 2026-11-17 | **M3 v0.1.0 功能完成（T-088/T-024）**：健康度改为 LinUrlProbe 内容级探测后才记 OK（坏源不再虚高霸位）；F-015 全源可用性面板落地（独立页 /lin_source_health + 音源页入口，只读展示平台/健康度/实测）。真机验证两源实测 OK、失败如实记 0%。**v0.1.0 三件套（并列搜索+逐条取链+全源面板）全部完成，下一阶段跑 §10.1 量化验收矩阵**。 | TRD §7.5/§7.6 / PRD F-015 / ARD M3 |
+| 2026-11-17 | **v0.4.0 StyleLin 视觉精修完成**：新建LinDiscArtwork黑胶唱片(20s/圈匀速旋转+唱针400ms落臂+中心标签，角度纯函数3单测)；FullPlayer加styleLin参数、封面分支优先黑胶、其余全套播放能力100%复用(player_provider)；路由工厂StyleLin→FullPlayer(styleLin:true)。真机洛林播放页显示黑胶唱片+唱针、切换不中断；gate-check 4门全绿(新增lin_disc单测)。v0.4.0完整收口。 | PRD F-022 / TRD §31 / ARD T-033 |
+| 2026-11-17 | **F-027 音源治理可视化面板（T-096）**：洛林音源页加"音源治理"入口→LinGovernancePage，可视化三模块——音源池(源卡/平台能力chips/启停开关/成功率)、健康度(10个源×平台组合成功率/连败/熔断/待验证,最差在前)、候选池(Recording分组/副本/评分/来源/清理过期)。补只读快照接口(CandidatePool.snapshot/LuolinSourceService.healthSnapshot,不触发putIfAbsent污染)。严守R-2不自动切源,只可视化+受控启停/清理。真机三模块全验证、gate-check 4门全绿。 | PRD F-027 / ARD T-096 |
+| 2026-11-18 | **C方案：自动智能切源（用户无感）**：YG定调候选池/音源池要自动匹配最优候选、智能切换。实现_resolveLinUrl失败→_trySwitchCandidate(候选池评分≥80同曲同版本强候选逐个重试)+LinCandidateDiscovery跨源findMusic主动发现(并发5平台总超时6s)+_LinPlayResult.switchedSong无感替换元数据。R-2精确化:跨平台同曲=同实体允许切,Live/翻唱仍禁。PRD/TRD§38+6单测+真机discover发现成功+门禁4门全绿。 | PRD F-012 / TRD §38 |
+| 2026-11-19 | **安卓端打磨10项全做完**：F-013来源标签全链路(列表+MD3/AM播放页)、F-017取链诊断(trace+详情弹窗+更多菜单入口)、F-018偏移自学习(LyricOffsetLearner按Recording)、F-003云歌单另存、F-008双源展示开关、F-009下架引导、F-016一键体检汇总、F-011健康度统计、F-014账号兜底(洛林跳过登录门)、F-019智能预取(已有,文档确认)。PRD功能总表16项状态同步。全量634单测+门禁4门全绿、真机冒烟无崩溃。 | PRD F-003~F-019 |
+| 2026-11-18 | **C方案补齐三项**：①其余4处播放路径(含音质切换)接入switchedSong,切源成功元数据全路径更新 ②_discovered改时间戳节流(10min,失败可立即重发现) ③URL跨会话持久化(LinGovernanceDb v1→v2加lin_url_cache表+TTL25min,resolve前查缓存/成功写缓存)。另修Tab测试期望(补lin_sources第6导航,R37遗留测试债)。真机DB升级成功app存活、findMusic发现同曲候选。全量单测全绿(632)、门禁4门全绿。 | TRD §38 |
+| 2026-11-18 | **三实验+深度优化收口**：①内核对照(MD5一致,差异在请求层+源自更新)②播放页(封面getPic补取真机验证生效、歌词触控opaque+ValueNotifier叠加层根治响应慢)③性能(源加载串行2.6s→并发、删歌词调试)。**源自更新机制**:LinSourceUpdater冷启动后台拉官方URL缓存,下次启动优先加载(真机fish/xinghai2均'使用在线缓存版')。gate-check 4门全绿。 | testing/test-reports/20261118-three-experiments.md |
+| 2026-11-17 | **社区源批量实测+晴天播放修复**：15个URL实测筛出2个可用源(fish_music/星海新版,各3/3首可播)内置为fish.js/xinghai2.js；晴天播放四层根因全修(冷启动时序ready/音质映射+按源质量降级/预算4→8s/可用源不足)。真机via fish 6869ms返回flac直链、错误条消失。batch-probe脚本+实测报告。gate-check 4门全绿。 | testing/test-reports/20261117-community-sources-batch-test.md |
+| 2026-11-17 | **v0.4.0 播放页风格系统+F-025歌词两级确认（方式二骨架）**：ThemeProvider bool→PlayerStyle(md3/am/lin)三值枚举+旧bool单向迁移；设置页三风格卡(含洛林)；路由工厂StyleLin复用MD3占位、切换不中断；歌词两级确认(twoStepSeek)接入AppleLyricsView+LyricsView双组件(单击选中+行尾播放按钮+暂停跟随+无障碍)。真机三风格切换持久化player_style=lin验证通过；gate-check 4门全绿。StyleLin视觉/动效下一轮精修。 | PRD F-022/F-025 / TRD §31/§32 |
+| 2026-11-17 | **§10.1 量化验收首轮（T-089）**：20首×3平台×3源=180次真实取链，洛林侧覆盖61.7%(111/180)、成功P95=3765ms；M1b并列命中率真机100%达标、M4/M5红线零违反；**M1完整判定缺酷狗源(本环境无)、M2a P95未达标(超时6s偏激进+社区源延迟)**。tx低覆盖20%经复测确认为人机验证/限流瞬时问题非能力缺失。报告 testing/test-reports/20261117-P1-source-matrix.md。 | PRD §10.1 / ARD M3 |
+| 2026-11-17 | **§10.1 验收补充（T-089 续，全四项）**：①M2a 用 v2 修正脚本(probe口径对齐+全量明细+dispatch/probe分列)重跑，纯取链P50 854ms/P95 5417ms，未达标根因是社区源「快而不稳」(xinglan超时17次/xinghai 0次)，真修法是并发抢答(TRD §7.3)；②M1 真机双源补测：搜春泥酷狗+洛林83条同屏、点洛林条目真出声；③M3 人工抽检1例0%误配；④M2b 精确首帧1524ms(未达800ms，CDN首包缓冲所致)。M4/M5 零违反。报告已更新。 | PRD §10.1 / ARD M3 |
+| 2026-11-17 | **混合歌单UI+候选池接入（T-093/T-094）**：独立LocalPlaylistPage(不侵入favorites God object)，新建/从队列添加/播放/删除；真机TestMix重启后113首其中洛林83首——验证单一容器+成员级真值分流+完整快照持久化(PRD §4.3)。搜索结果两两归候选池(同身份+同variant)，播放失败灰化标签显示'另有N个同曲候选源'但**只提示不自动切换(R-2)**。 | PRD §4.3/F-002/F-005 / ARD |
+| 2026-11-17 | **T-090/091/092 三项优化落地（治验收未达标根因）**：A并发抢答(resolve上限3并发/先探测通过者胜，真机943ms胜出不再等慢源)；B巡检闭环(24h待验证标记+冷启探活+失效不删数据)；C预取TTL(25min过期重取)。真机全验证通过、播放posUs持续推进。文档TRD §7.3/§22.7、PRD F-019 已回写。 | TRD/PRD/ARD |
+| 2026-11-17 | **T-012 保活状态机落地（治理层核心）**：TRD §7.1b补细A/B/C/D判定；LinAliveStateMachine(取链结果+候选池驱动迁移、C级10min冷却、L3绑定直达A、broadcast事件流、levelCounts统计)；接入_resolveLinUrl(成功/失败迁移、silent预取不改状态)；全源面板加保活分布条。5个单测全通过(A/B/C迁移+variant隔离+冷却)，真机点3首洛林→面板显示B关注3首(单源缺冗余判B，逻辑正确)。严守只标注不删数据不换源(R-2/R-5)。 | PRD F-004 / TRD §7.1b / ARD T-012 |
+| 2026-11-17 | **T-093 修正：混合歌单改到"我的收藏"（用户无感）**：按YG反馈，混合歌单不该在洛林音源页(那是设置心智)，应和普通歌单一起在"我的收藏→我创建的歌单"。本地Playlist混入_createdPlaylists、id用local:前缀、_isCreated未登录也显示；点进去PlaylistPage加localSongs参数走本地跳过云端(实测playlist/tracks调用0次)。移除音源页特殊入口。真机TestMix出现在歌单列表、点开标准歌单页113首。 | PRD F-002 / ARD T-093 |
+| 2026-11-17 | **安卓基础强化（T-013/T-011 + P95复测）**：①混合歌单仓储 LocalPlaylistRepository(单一容器+成员级真值分流+完整Song快照+schema单向升级，R-1不写云)；②候选池 CandidatePool(L1身份recordingId+variant隔离+TRD7.1评分+阈值60/80)；③真机并发取链P95复测 P50=346ms/P95=919ms/0失败(16样本)，较串行提速5.9倍，M2a达标。均testing区、可逆。 | PRD §4.3/§4.4 / TRD §6/§7.1 / ARD |
 
 ## 6. 已知偏差与风险（需修正）
 
 ### 6.1 已关闭
 - ~~根目录无 `.git`~~ → GitHub `LuolinMusic`（私有）已建并推送，HEAD `13ab8bc`。
-- ~~工具链缺口~~ → Flutter 3.50 装于 `E:\dev\flutter`，构建脚本已封装（T-019）。
+- ~~工具链缺口~~ → Flutter 3.50 装于 `<FLUTTER_HOME>`，构建脚本已封装（T-019）。
 - ~~Android 无法构建~~ → Gradle 9.5.0 / AGP 9.3.1 / NDK 28.2 全部就位，APK 182MB 可装可跑。
 - ~~洛林音源藏在设置二级页~~ → 已提升为主导航第 6 页（T-084）。
 
@@ -210,15 +240,21 @@
 
 ### P0 立即（Android 收尾）
 1. ~~**T-085 洛林条目播放取链**~~ → ✅ **已完成**；~~**T-024 全源面板 F-015**~~ → ✅ **已完成**。
-   **v0.1.0 功能三件套齐了。下一项：跑 PRD §10.1 量化验收矩阵**（200 首五类样本，M1 双源覆盖≥95%、M1b 并列命中率100%红线、M2a 分源取链≤3s、M3 误配率≤1%、M4/M5 红线零违反），结论写入 testing/test-reports/。
+   **§10.1 验收已全部跑完（T-089，20261117-P1-source-matrix.md）**：180次真实取链+真机补测四项。M1b(并列100%)/M3(抽检0%误配)/M4/M5(红线零违反)达标；M1覆盖61.7%、M2a取链P95=5.4s、M2b首帧1.52s未达标（均社区源生态+网络，非代码缺陷）。
+   ~~并发抢答(T-090)/巡检闭环(T-091)/预取TTL(T-092)~~ → ✅ **三项已全做完**（真机验证：并发943ms胜出、冷启巡检、TTL防过期）。
+   **v0.2.0 安卓核心已全部完成**（混合歌单 T-013 ✅ / 候选池 T-011 ✅ / P95复测 ✅ / 并发抢答 T-090 ✅）；混合歌单已按 YG 要求改到"我的收藏"、用户无感。
+   **下一阶段（待 YG 定，见下）**：v0.2.0 收尾项（保活状态机/落雪系统歌单/账号模型）或 v0.3.0 智能导入。
 2. **搜索页端到端点击验证**：上次 `adb shell input tap` 反复落到登录页，
    应改用 `uiautomator dump` 取精确坐标后再验证一次。
 3. **来源分段标题（可选）**：当前用徽章标源；是否再加「酷狗结果 / 洛林结果」分段待定。
 
-### P1 短期
-4. T-081 社区源可用性闭环（巡检 + 导入引导 + 失效不删数据）。
-5. T-011 治理层数据模型与候选池（SQLite 骨架未动）。
-6. T-070c 取链内容级校验已通，可扩到 5 源。
+### P1 短期（v0.2.0 收尾 / 治理层深化）
+4. ~~T-081 社区源巡检闭环~~ ✅ 已完成(T-091)；剩余：用户导入引导 UI。
+5. ~~T-011 治理层候选池~~ ✅ 已完成(T-011/T-094 内存版)；剩余：SQLite 持久化(T-058)。
+6. **T-012 保活状态机**（A/B/C/D 迁移与冷却，TRD 待补细）—— 治理层核心未做。
+7. **T-052 "我喜欢"系统歌单**（混合成员 + 云端收藏分离，PRD §4.11）。
+8. **T-037 账号模型与数据归属**（owner_account / outbox 按账号隔离）。
+9. T-038 灰化原因标签 + 多次点击引导（F-009）；T-048 队列恢复重验；T-057 音频层兼容。
 
 ### P2 中期
 7. T-009/T-014 Windows 端（EchoMusic）—— 用户此前倾向先做安卓，Windows 排在后面。
@@ -226,7 +262,7 @@
 9. T-012 保活状态机（TRD 待补细）。
 
 ### 会话交接提示
-- **构建命令**见 `toolchain/scripts/build-android.ps1`；关键环境变量：`ANDROID_HOME=E:\AndroidSDK`、
+- **构建命令**见 `toolchain/scripts/build-android.ps1`；关键环境变量：`ANDROID_HOME=<ANDROID_HOME>`、
   `FLUTTER_STORAGE_BASE_URL=https://storage.flutter-io.cn`、`JAVA_HOME=C:\Program Files\Java\latest\jdk-21`。
 - **调试网络**：手机无网时用 `node toolchain/scripts/usb-net-proxy.mjs` + `adb reverse tcp:18080 tcp:18080`
   + `--dart-define=LUOLIN_PROXY=http://127.0.0.1:18080`。

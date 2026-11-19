@@ -190,3 +190,21 @@ Select-String -Path 'CLAUDE.md','AGENT.md','PRD.md','TRD.md','ARD.md' -Pattern '
 - [ ] 代码在 testing/ 通过，才考虑进 main-code/
 - [ ] 产物无本机绝对路径、无 token/账号/私人信息
 - [ ] 进度已回写 ARD，经验已写 memory/
+
+## 14. 验收门禁（v3 工程加固，2026-11-17 起强制）
+
+> 每次交付必须过以下门禁，任一失败不得宣称完成。命令在 `testing/android-host/md3Music/` 下执行。
+
+1. **静态门禁**：`flutter analyze lib/ <改动文件>` 必须 **0 error**（warning 需逐条说明，
+   已知故意保留的如 `enabled` 参数须在 ARD §6.2 登记）。
+2. **测试门禁**：`flutter test test/services/` 全绿；新增核心模块**必须有对应单测**
+   （状态机是范例：5 测覆盖 A/B/C 迁移+variant隔离+冷却）。纯逻辑模块无测试 = 不通过。
+3. **红线门禁**（R-1~R-5）：改动涉及取链/收藏/删除/版本展示时，必须给出对应验证证据：
+   - R-1：洛林成员操作后，日志中云写接口（addPlaylistTracks/tracks/add）调用数 = 0。
+   - R-2：候选池/CopyWith 处 variant 相等断言存在且单测覆盖。
+   - R-3：音质展示只走 quality 枚举，无硬编码文案。
+   - R-4/R-5：失效只灰化保留，无自动删除、无自动跨源替换。
+4. **构建门禁**：`flutter build apk --debug --flavor lite` 成功 + `adb install` 成功。
+5. **真机门禁**：涉及播放/UI 的改动，必须有真机日志或截图证据（posUs 推进/徽章/红心状态）。
+
+门禁结果写入 memory/tasks 对应任务记录；不得为了让门禁通过而放宽断言或跳过测试。
