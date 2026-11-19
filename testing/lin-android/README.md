@@ -1,6 +1,9 @@
-# Android 端洛林运行时（测试区验证）
+# Android 端洛林运行时（测试区验证 + 资产镜像）
 
-> 状态：**JS 运行时已在 Node 验证通过（11/11）**；WebView 承载与 Dart 桥**尚未在设备验证**。
+> **版本控制说明（2026-11-19）**：完整 Android 业务代码现在通过精细化 .gitignore 规则
+> 纳入 git（`testing/android-host/md3Music/lib/` 等），本目录不再承担代码备份职责。
+> 本目录保留：①洛林运行时资产镜像（assets/lin，与 host 同步）；②早期 A2 阶段的验证脚本与记录。
+> 当前实际业务代码以 `testing/android-host/md3Music/lib/` 为准。
 
 ## 结构
 ```

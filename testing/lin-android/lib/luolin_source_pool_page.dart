@@ -12,6 +12,7 @@ import '../../core/layout/page_layout.dart';
 import '../../core/theme/app_dimens.dart';
 import '../../core/utils/app_text_context_menu.dart';
 import '../../services/lin/luolin_source_service.dart';
+import '../../services/lin/lin_source_updater.dart'; // [Luolin] 内置源在线更新
 import '../../widgets/scroll_aware_app_bar.dart';
 import '../settings/settings_group_heading.dart';
 
@@ -408,9 +409,13 @@ class _LuolinSourcePoolPageState extends State<LuolinSourcePoolPage> {
     });
     unawaited(_persistState());
   }
-
-  /// 更新（R16② 要求）：内置重新读 asset，导入重新拉取/重读文件。
   Future<void> _update(_SourceEntry e) async {
+    // [Luolin] 内置源：先强制拉最新脚本缓存，再重载（asset快照→在线最新版）
+    if (e.isBuiltin && LinSourceUpdater.urls.containsKey(e.fileName.replaceAll('.js',''))) {
+      final n = await LinSourceUpdater.instance.refreshAll(force: true);
+      if (!mounted) return;
+      _toast(n > 0 ? '已更新 $n 个源，重启生效' : '已是最新或网络不可用');
+    }
     await _probe(e);
     if (!mounted) return;
     _toast(e.error == null ? '已更新：${e.displayName}' : '更新失败：${e.error}');
@@ -457,7 +462,14 @@ class _LuolinSourcePoolPageState extends State<LuolinSourcePoolPage> {
     if (total == 0) return '尚无取链记录';
     final rate = (ok * 100 / total).round();
     final base = '成功率 $rate%（$ok/$total）';
-    return open > 0 ? '$base · $open 个平台熔断中' : base;
+    // [Luolin] 巡检闭环（T-081）：任一平台超24h未验证 → 提示待验证/引导重导入，
+    // 但只标注不删除（R-5）。
+    final stale = e.sources.keys.any(
+      (p) => svc.healthOf(e.id, p).needsRevalidation,
+    );
+    var text = open > 0 ? '$base · $open 个平台熔断中' : base;
+    if (stale) text += ' · ⚠️待验证';
+    return text;
   }
 
   @override
@@ -528,6 +540,33 @@ class _LuolinSourcePoolPageState extends State<LuolinSourcePoolPage> {
                       SettingsGroupHeading('导入的音源'),
                       ..._buildGroup(LinTrust.imported, theme, colors),
 
+                      // [Luolin] F-027 音源治理可视化面板（健康度/候选池/音源池）
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(
+                            AppSpacing.lg, 0, AppSpacing.lg, AppSpacing.sm),
+                        child: ListTile(
+                          leading: const Icon(Icons.hub_outlined),
+                          title: const Text('音源治理'),
+                          subtitle: const Text('可视化查看健康度、候选池、音源池并管理'),
+                          onTap: () => Navigator.of(context, rootNavigator: true)
+                              .pushNamed('/lin_governance'),
+                        ),
+                      ),
+
+                      // [Luolin] F-015 全源可用性面板入口（只读）
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(
+                            AppSpacing.lg, 0, AppSpacing.lg, AppSpacing.sm),
+                        child: ListTile(
+                          leading: const Icon(Icons.health_and_safety_outlined),
+                          title: const Text('全源可用性'),
+                          subtitle: const Text('查看各洛林源的可用性与健康度（只读）'),
+                          onTap: () => Navigator.of(context, rootNavigator: true)
+                              .pushNamed('/lin_source_health'),
+                        ),
+                      ),
+
+                      // [Luolin] T-093 本地混合歌单已改到"我的收藏"页（用户无感），此处不再放特殊入口。
                       SettingsGroupHeading('关于音源'),
                       Padding(
                         padding: const EdgeInsets.fromLTRB(

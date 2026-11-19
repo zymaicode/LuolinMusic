@@ -431,6 +431,36 @@
     return 'pending';
   };
 
+  // [Luolin] 智能导入：调用 bundle 的 songList.getListDetail 解析歌单
+  window.__linSongList = function (platform, id, callId) {
+    if (!window.__linMusicSdk || !window.__linMusicSdk.getPlaylist) {
+      var e = JSON.stringify({ ok: false, error: 'musicSdk bundle 未加载或无 getPlaylist' });
+      reply(callId, e); return e;
+    }
+    window.__linMusicSdk.getPlaylist(platform, id)
+      .then(function (res) {
+        reply(callId, JSON.stringify({ ok: true, platform: platform, data: res }));
+      })
+      .catch(function (err) {
+        reply(callId, JSON.stringify({ ok: false, error: String(err && err.message ? err.message : err) }));
+      });
+    return 'pending';
+  };
+
+  // [Luolin] 补取封面：落雪搜索结果常无img字段，用各平台getPic单独取
+  window.__linPic = function (platform, songInfo, callId) {
+    var sdk = window.__linMusicSdk;
+    var src = sdk && sdk.sources && sdk.sources[platform];
+    if (!src || typeof src.getPic !== 'function') {
+      reply(callId, JSON.stringify({ ok: false, error: 'getPic unavailable' })); return;
+    }
+    Promise.resolve(src.getPic(songInfo)).then(function (url) {
+      reply(callId, JSON.stringify({ ok: true, url: url }));
+    }).catch(function (err) {
+      reply(callId, JSON.stringify({ ok: false, error: String(err && err.message || err) }));
+    });
+  };
+
   log('[runtime] page loaded, runtime=' + (typeof window.__linRuntime));
   try { LinBridge.postMessage(JSON.stringify({ kind: 'ready' })); } catch (e) {
     log('[fatal] LinBridge channel missing: ' + e.message);

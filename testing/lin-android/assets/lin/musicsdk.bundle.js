@@ -302,6 +302,7 @@ var __linMusicSdk = (() => {
   // entry.js
   var entry_exports = {};
   __export(entry_exports, {
+    getPlaylist: () => getPlaylist,
     search: () => search,
     sources: () => sources2
   });
@@ -8333,6 +8334,14 @@ ${result.lyric}`;
     const s = sources2[platform];
     if (!s || !s.musicSearch) throw new Error("platform not supported: " + platform);
     const res = await s.musicSearch.search(keyword, page, limit);
+    return res;
+  }
+  async function getPlaylist(platform, id) {
+    const s = sources2[platform];
+    if (!s || !s.songList || typeof s.songList.getListDetail !== "function") {
+      throw new Error("platform not supported for playlist: " + platform);
+    }
+    const res = await s.songList.getListDetail(id);
     return res;
   }
   return __toCommonJS(entry_exports);

@@ -12,8 +12,8 @@
 [CmdletBinding()]
 param(
     [ValidateSet('debug','release')][string]$Mode = 'debug',
-    [string]$FlutterRoot = 'E:\dev\flutter',
-    [string]$AndroidSdk  = 'E:\AndroidSDK',
+    [string]$FlutterRoot = '<FLUTTER_HOME>',
+    [string]$AndroidSdk  = '<ANDROID_HOME>',
     [string]$HostDir     = ''
 )
 

@@ -354,6 +354,20 @@ class LinRuntime {
             limit.toString() + ', __CALLID__)',
       );
 
+  /// [Luolin] 智能导入：解析第三方歌单（WebView 调落雪 songList）。
+  Future<Map<String, dynamic>> getPlaylist(String platform, String id) =>
+      _call('__linSongList(' + jsonEncode(platform) + ', ' + jsonEncode(id) + ', __CALLID__)');
+
+  /// [Luolin] 补取封面（落雪搜索结果常无img字段）。
+  Future<String?> getPic(String platform, Map<String, dynamic> musicInfo) async {
+    try {
+      final res = await _call('__linPic(' + jsonEncode(platform) + ', ' +
+          jsonEncode(musicInfo) + ', __CALLID__)');
+      if (res['ok'] == true && res['url'] != null) return res['url'].toString();
+    } catch (_) {}
+    return null;
+  }
+
   Future<void> dispose() async {
     _controller = null;
     _ready = false;

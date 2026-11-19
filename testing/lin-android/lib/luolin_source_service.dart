@@ -20,6 +20,7 @@ import 'package:flutter/foundation.dart';
 
 import '../kugou_api/kugou_models.dart';
 import '../lin/lin_runtime.dart';
+import 'lin_url_probe.dart';
 
 /// 取链失败分类（与 TRD §5 失败分类对齐）。
 enum LinFailKind {
@@ -41,6 +42,8 @@ class LinResolveResult {
   final int elapsedMs;
   final LinFailKind? failure;
   final String? failureDetail;
+  // [Luolin] F-017：本次取链的各源失败尝试（供诊断解释）
+  final List<String> attemptLog;
 
   const LinResolveResult({
     required this.platform,
@@ -50,6 +53,7 @@ class LinResolveResult {
     this.url,
     this.failure,
     this.failureDetail,
+    this.attemptLog = const <String>[],
   });
 
   bool get ok => url != null && url!.isNotEmpty;
@@ -70,6 +74,15 @@ class LinSourceHealth {
   DateTime? openUntil;  // 熔断到期时间；null 表示未熔断
 
   bool get isOpen => openUntil != null && DateTime.now().isBefore(openUntil!);
+
+  // [Luolin] 巡检闭环（T-081）：超过 24h 未成功验证 → 标记「待验证」，
+  // 但绝不自动判死/删除（R-5）。全源面板与音源页据此显示提示。
+  static const revalidateAfter = Duration(hours: 24);
+  bool get needsRevalidation {
+    if (totalOk == 0) return true; // 从未成功过
+    if (lastOkAt == null) return true;
+    return DateTime.now().difference(lastOkAt!) > revalidateAfter;
+  }
 
   double get successRate {
     final t = totalOk + totalFail;
@@ -98,6 +111,23 @@ class LinSourceHealth {
   }
 }
 
+/// 单源×平台的健康度只读快照（供治理面板展示）。
+class LinHealthSnapshot {
+  final String scriptId;
+  final String platform;
+  final int totalOk;
+  final int totalFail;
+  final int consecutiveFails;
+  final bool isOpen;
+  final bool needsRevalidation;
+  final double successRate;
+  final DateTime? lastOkAt;
+  const LinHealthSnapshot({required this.scriptId, required this.platform,
+    required this.totalOk, required this.totalFail, required this.consecutiveFails,
+    required this.isOpen, required this.needsRevalidation,
+    required this.successRate, required this.lastOkAt});
+}
+
 class LuolinSourceService {
   LuolinSourceService._();
   static final LuolinSourceService instance = LuolinSourceService._();
@@ -116,12 +146,34 @@ class LuolinSourceService {
   bool enabled = true;
 
   /// 单次取链预算（条目级，不影响搜索渲染）。
-  static const Duration _budget = Duration(milliseconds: 4000);
+  // [Luolin] 4s→8s：部分聚合源脚本较大(600KB+)，WebView执行+取链需要更久；
+  // 抢答是首个成功者胜出，延长预算只增加兜底时间，不拖慢快速源。
+  static const Duration _budget = Duration(milliseconds: 8000);
 
   Map<String, Map<String, dynamic>> get loadedScripts => Map.unmodifiable(_caps);
 
   LinSourceHealth healthOf(String scriptId, String platform) =>
       _health.putIfAbsent('$scriptId|$platform', () => LinSourceHealth());
+
+  /// [Luolin] F-027 全部 (源,平台) 健康度只读快照。
+  /// 只遍历已存在的 _health 键，不调用 healthOf（避免 putIfAbsent 创建空条目污染）。
+  List<LinHealthSnapshot> healthSnapshot() {
+    final out = <LinHealthSnapshot>[];
+    for (final e in _health.entries) {
+      final parts = e.key.split('|');
+      if (parts.length != 2) continue;
+      final h = e.value;
+      out.add(LinHealthSnapshot(
+        scriptId: parts[0], platform: parts[1],
+        totalOk: h.totalOk, totalFail: h.totalFail,
+        consecutiveFails: h.consecutiveFails, isOpen: h.isOpen,
+        needsRevalidation: h.needsRevalidation,
+        successRate: h.successRate, lastOkAt: h.lastOkAt,
+      ));
+    }
+    out.sort((a, b) => a.successRate.compareTo(b.successRate)); // 最差在前
+    return out;
+  }
 
   void enableScript(String id) {
     enabledScripts.add(id);
@@ -182,7 +234,7 @@ class LuolinSourceService {
 
   /// 候选脚本（按健康度降序：成功率高的先试）。
   List<String> candidatesFor(String platform, String quality) {
-    final out = <String>[];
+    final capable = <MapEntry<String, List<String>>>[]; // id -> qualitys
     for (final e in _caps.entries) {
       final id = e.key;
       if (!enabledScripts.contains(id)) continue;
@@ -190,12 +242,71 @@ class LuolinSourceService {
       if (cap is! Map) continue;
       if ((cap['actions'] as List?)?.contains('musicUrl') != true) continue;
       final qs = (cap['qualitys'] as List?)?.cast<String>() ?? const <String>[];
-      if (qs.isNotEmpty && !qs.contains(quality)) continue;
-      out.add(id);
+      capable.add(MapEntry(id, qs));
     }
+    // 先按质量过滤；若没有任何源声明支持该质量，放宽为全部可用源
+    // （源会按自己支持的质量取链，避免声明差异导致"无启用的源"全军覆没）。
+    var out = capable.where((e) => e.value.isEmpty || e.value.contains(quality))
+        .map((e) => e.key).toList();
+    if (out.isEmpty) out = capable.map((e) => e.key).toList();
     out.sort((a, b) =>
         healthOf(b, platform).successRate.compareTo(healthOf(a, platform).successRate));
     return out;
+  }
+
+  /// [Luolin] 按源实际声明的 qualitys，选不高于请求档位的最高质量。
+  /// 请求 hires 但源只支持 flac → 用 flac（如实标注，R-3 不虚标）。
+  static const _qualityRank = ['128k','320k','flac','hires','flac24bit'];
+  String _bestQualityFor(String id, String platform, String requested) {
+    final cap = _caps[id]?[platform];
+    if (cap is! Map) return requested;
+    final qs = (cap['qualitys'] as List?)?.cast<String>() ?? const <String>[];
+    if (qs.isEmpty || qs.contains(requested)) return requested;
+    final reqRank = _qualityRank.indexOf(requested);
+    var best = qs.first;
+    for (final q in qs) {
+      final r = _qualityRank.indexOf(q);
+      if (reqRank < 0 || (r >= 0 && r <= reqRank)) {
+        if (r > _qualityRank.indexOf(best)) best = q;
+      }
+    }
+    return best;
+  }
+
+  /// [Luolin] 巡检探活（T-081）：单独探测某个源某平台能否取到可播 URL。
+  /// 用样本歌曲（晴天 kg hash）真实取链 + Range 探测，结果直接写入该源健康度。
+  /// 只读不删数据（R-5）；失败/熔断只标注，交给 UI 引导用户处理。
+  Future<bool> probeSource(String scriptId, String platform) async {
+    if (!enabledScripts.contains(scriptId)) return false;
+    final h = healthOf(scriptId, platform);
+    if (h.isOpen) return false;
+    // [Luolin] 修复巡检失效：先用该源真实 search 拿一条有效 musicInfo，
+    // 而非固定 hash（固定晴天hash对聚合源已失效，导致探活永远失败）。
+    try {
+      final searchRes = await LinRuntime.instance.search(platform, '晴天', page: 1, limit: 1)
+          .timeout(const Duration(seconds: 8));
+      final sData = searchRes['data'];
+      final sList = sData is Map ? (sData['list'] ?? sData['songs']) : null;
+      if (sList is! List || sList.isEmpty || sList.first is! Map) {
+        debugPrint('[LinBoot] 探活 $scriptId/$platform 搜索无结果(该源搜索能力缺失)');
+        return false;
+      }
+      final sample = Map<String, dynamic>.from(sList.first as Map);
+      debugPrint('[LinBoot] 探活 $scriptId/$platform 样本keys=${sample.keys.take(8).join(",")} name=${sample["name"] ?? sample["songname"]}');
+      // 用样本自身的 source 分派（结构与分派一致，避免kg/songmid结构错配）
+      final sampleSource = (sample['source'] ?? platform).toString();
+      final res = await LinRuntime.instance.dispatch(scriptId, {
+        'source': sampleSource,
+        'action': 'musicUrl',
+        'info': {'type': '128k', 'musicInfo': sample},
+      }).timeout(const Duration(seconds: 8));
+      final url = _extractUrl(res);
+      if (url == null) { debugPrint('[LinBoot] 探活 $scriptId/$platform 无URL(样本歌曲问题,不计健康度)'); return false; }
+      final probe = await LinUrlProbe.instance.probe(url, timeout: const Duration(seconds: 5));
+      if (probe.ok) { h.recordOk(); }
+      else { debugPrint('[LinBoot] 探活 $scriptId/$platform 探测失败(样本问题,不计健康度): ${probe.verdict.name}'); }
+      return probe.ok;
+    } catch (_) { debugPrint('[LinBoot] 探活 $scriptId/$platform 异常(不计健康度)'); return false; }
   }
   /// 对 (平台, 歌曲, 音质) 取链。**这是并列的一支，不是补足**。
   ///
@@ -225,54 +336,97 @@ class LuolinSourceService {
     }
 
     final deadline = DateTime.now().add(_budget);
-    String? lastErr;
-    String lastScript = candidates.first;
-
+    // [Luolin] 并发抢答（T-022 / TRD §7.3）：同 platform 多源并发，
+    // 首个「内容级探测通过」者获胜，其余在途回包由 callId 机制丢弃。
+    // 只在同一 platform 内抢答，不跨平台借用（R-2）。
+    final usable = <String>[];
     for (final id in candidates) {
-      lastScript = id;
-      final h = healthOf(id, platform);
-      if (h.isOpen) {
-        lastErr = '该源熔断中（${h.consecutiveFails} 次连续失败）';
-        continue;
-      }
-      if (DateTime.now().isAfter(deadline)) {
-        lastErr = '预算耗尽';
-        break;
-      }
-      try {
-        final remain = deadline.difference(DateTime.now()).inMilliseconds;
-        final res = await LinRuntime.instance.dispatch(id, {
-          'source': platform,
-          'action': 'musicUrl',
-          'info': {'type': quality, 'musicInfo': musicInfo},
-        }).timeout(Duration(milliseconds: remain));
-
-        final url = _extractUrl(res);
-        if (url == null) {
-          lastErr = (res['error']?.toString() ?? '未返回 URL');
-          h.recordFail();
-          debugPrint('[Lin] $id $platform/$quality 失败: $lastErr');
-          continue;
-        }
-        h.recordOk();
-        final out = LinResolveResult(
-          platform: platform, quality: quality, scriptId: id,
-          url: url, elapsedMs: sw.elapsedMilliseconds,
-        );
-        debugPrint('[Lin] $out');
-        return out;
-      } catch (e) {
-        lastErr = e.toString();
-        h.recordFail();
-        debugPrint('[Lin] $id 异常: $e');
-      }
+      if (healthOf(id, platform).isOpen) continue;
+      usable.add(id);
+      if (usable.length >= 4) break; // [Luolin] 并发上限4（5源里剔除熔断，给可用源更多机会）
+    }
+    if (usable.isEmpty) {
+      return LinResolveResult(
+        platform: platform, quality: quality, scriptId: '', elapsedMs: 0,
+        failure: LinFailKind.none, failureDetail: '所有候选源均熔断中',
+      );
     }
 
-    return LinResolveResult(
-      platform: platform, quality: quality, scriptId: lastScript,
-      elapsedMs: sw.elapsedMilliseconds,
-      failure: _classify(lastErr), failureDetail: lastErr,
-    );
+    final winner = Completer<LinResolveResult>();
+    final failLog = <String>[];
+    var settled = false;
+
+    for (final id in usable) {
+      // 每个源独立跑：dispatch → 取 URL → Range 探测；成功则抢占 winner。
+      () async {
+        final h = healthOf(id, platform);
+        // [Luolin] 按源实际支持质量取链（请求hires但源只到flac→用flac，R-3不虚标）
+        final effectiveQ = _bestQualityFor(id, platform, quality);
+        try {
+          final remain = deadline.difference(DateTime.now()).inMilliseconds;
+          if (remain <= 0) return;
+          final res = await LinRuntime.instance.dispatch(id, {
+            'source': platform,
+            'action': 'musicUrl',
+            'info': {'type': effectiveQ, 'musicInfo': musicInfo},
+          }).timeout(Duration(milliseconds: remain));
+
+          final url = _extractUrl(res);
+          if (url == null) {
+            final e = res['error']?.toString() ?? '未返回 URL';
+            h.recordFail(); failLog.add('$id: $e');
+            debugPrint('[Lin] $id $platform/$quality 失败: $e');
+            return;
+          }
+          final remainProbe = deadline.difference(DateTime.now());
+          final probe = await LinUrlProbe.instance.probe(
+            url, timeout: remainProbe < const Duration(milliseconds: 800)
+                ? const Duration(milliseconds: 800) : remainProbe,
+          );
+          if (!probe.ok) {
+            final e = '探测失败: ${probe.verdict.name} (${probe.status})';
+            h.recordFail(); failLog.add('$id: $e');
+            debugPrint('[Lin] $id $platform/$quality $e');
+            return;
+          }
+          if (!settled) {
+            settled = true;
+            h.recordOk();
+            if (!winner.isCompleted) {
+              winner.complete(LinResolveResult(
+                platform: platform, quality: effectiveQ, scriptId: id,
+                url: url, elapsedMs: sw.elapsedMilliseconds,
+                attemptLog: List.unmodifiable(failLog), // [Luolin] F-017
+              ));
+            }
+          }
+        } catch (e) {
+          h.recordFail(); failLog.add('$id: $e');
+          debugPrint('[Lin] $id 异常: $e');
+        }
+      }();
+    }
+
+    // 等胜出者；预算耗尽仍无成功则汇总失败原因。
+    final remainMs = deadline.difference(DateTime.now()).inMilliseconds;
+    try {
+      return await winner.future.timeout(
+        Duration(milliseconds: remainMs > 0 ? remainMs : 1),
+        onTimeout: () => LinResolveResult(
+          platform: platform, quality: quality, scriptId: '',
+          elapsedMs: sw.elapsedMilliseconds,
+          failure: _classify(failLog.isEmpty ? '预算耗尽' : failLog.last),
+          failureDetail: failLog.isEmpty ? '预算耗尽' : failLog.join(' | '),
+          attemptLog: List.unmodifiable(failLog), // [Luolin] F-017
+        ),
+      );
+    } catch (_) {
+      return LinResolveResult(
+        platform: platform, quality: quality, scriptId: '',
+        elapsedMs: sw.elapsedMilliseconds,
+        failure: LinFailKind.srv, failureDetail: failLog.join(' | '),
+      );
+    }
   }
 
   /// 从 dispatch 结果里取 URL；校验必须是 http(s) 且不外带异常形式。

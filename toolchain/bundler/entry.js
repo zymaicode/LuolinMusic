@@ -24,3 +24,16 @@ export async function search(platform, keyword, page = 1, limit = 30) {
   const res = await s.musicSearch.search(keyword, page, limit)
   return res
 }
+
+/**
+ * [Luolin] 智能导入：调各平台的 songList.getListDetail 解析歌单。
+ * 只 re-export vendor 已有能力（sources[p].songList 在各 index.js 已导出），不改源码（铁律8）。
+ */
+export async function getPlaylist(platform, id) {
+  const s = sources[platform]
+  if (!s || !s.songList || typeof s.songList.getListDetail !== 'function') {
+    throw new Error('platform not supported for playlist: ' + platform)
+  }
+  const res = await s.songList.getListDetail(id)
+  return res
+}

@@ -3,7 +3,7 @@
   编译 libkugou_server.so（Android，默认仅 arm64-v8a）。
 .DESCRIPTION
   移植自 kugou_api_server/rust/build_android.sh，仅保留 Windows/PowerShell 路径。
-  NDK 从 ANDROID_NDK_HOME / ANDROID_NDK / E:\AndroidSDK\ndk 自动查找。
+  NDK 从 ANDROID_NDK_HOME / ANDROID_NDK / <ANDROID_HOME>\ndk 自动查找。
 .PARAMETER Abi
   arm64-v8a（默认）| armeabi-v7a | x86 | x86_64 | all
 .PARAMETER NoCopy
@@ -30,7 +30,7 @@ foreach ($cand in @($env:ANDROID_NDK_HOME, $env:ANDROID_NDK)) {
     if ($cand -and (Test-Path $cand)) { $ndk = $cand; break }
 }
 if (-not $ndk) {
-    $ndkRoot = 'E:\AndroidSDK\ndk'
+    $ndkRoot = '<ANDROID_HOME>\ndk'
     if (Test-Path $ndkRoot) {
         $ndk = (Get-ChildItem $ndkRoot -Directory | Sort-Object Name -Descending | Select-Object -First 1).FullName
     }

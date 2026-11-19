@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../../data/models/song.dart';
 import 'lin_runtime.dart';
 import 'luolin_source_service.dart';
+import '../../data/repositories/candidate_pool.dart';
 
 /// [Luolin] 双源并列搜索（决策 R35 / PRD §4.1 / TRD §23）。
 ///
@@ -65,6 +66,16 @@ class LuolinSearchService {
     }
     debugPrint('[LinSearch] "$keyword" => ${out.length} 条，耗时 ${sw.elapsedMilliseconds}ms'
         '（各平台: ${lastLatencyMs.entries.map((e) => "${e.key}=${e.value}ms").join(", ")}）');
+    // [Luolin] T-094 候选池接入：把同 Recording 的多平台副本归入池（只建池，不切换，R-2）。
+    // 一首作 base，其余同身份+同 variant 的作为候选；跨 variant(Live/翻唱) 不会混入。
+    if (out.length > 1) {
+      final pool = CandidatePool.instance;
+      // 只在前 20 条内两两归池（O(n²) 但纯内存、n≤20），同身份+同variant才入池。
+      final head = out.length > 20 ? out.sublist(0, 20) : out;
+      for (var i = 0; i < head.length; i++) {
+        for (var j = i + 1; j < head.length; j++) { pool.add(head[i], head[j]); }
+      }
+    }
     return out;
   }
 
@@ -131,6 +142,9 @@ class LuolinSearchService {
       artworkUri: raw['img']?.toString(),
       // 关键：标记来源，供 UI 如实标注 + 播放时按该源取链
       sourceTag: 'lin:$platform:$platform',
+      // 取链元数据：musicSdk 归一结构含 hash/songmid/albumAudioId/types/_types，
+      // 脚本按逐音质 hash 取链。原样存入，禁止从 Song 展示字段反推（R-2/R-3）。
+      linMusicInfo: Map<String, dynamic>.from(raw),
     );
   }
 }
