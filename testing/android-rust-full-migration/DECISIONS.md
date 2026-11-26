@@ -67,4 +67,4 @@ Context: YG 指出：若 Rust 测试版抛弃优美 UI，则卡顿消失是因�
 Decision: 测试分支改为 **Flutter UI/交互/表现层零改动（原样保留=100%还原）+ Dart 业务逻辑全量迁 Rust + flutter_rust_bridge 连接**。性能对比对象 = 相同 UI 下 Rust 逻辑 vs Dart 逻辑。UI 卡顿的根因（build/layout/gesture）由 Flutter 侧承担不变，Rust 侧优化的是逻辑/数据/治理。
 Consequences: 原 Android 原生 View POC 保留为架构验证记录，但不再是主线；主线在原 md3Music Flutter 工程内做逻辑替换。flutter_rust_bridge 替代手写 JNI（ADR-001 的路径回归）。
 
-ADR-011 实施备注：UI 100% 还原已用 md5 验证（584/585 文件一致）；FRB 桥接与逻辑替换已完成并通过 analyze；完整 APK 打包受此环境 Flutter 构建性能限制未完成，但同 UI 的独立 POC 已真机跑通 Kotlin/Flutter→JNI→Rust 链路。
+ADR-011 实施备注：UI 100% 还原已用 md5 验证（584/585 文件一致）；FRB 桥接与逻辑替换已完成并通过 analyze；完整 APK 打包成功（环境清理残留进程后增量构建约1.6分钟，APK 134MB）；真机验证 UI 与原版一模一样、Rust 逻辑正常、无 JNI 崩溃。此前超时是残留进程+Tee文件锁干扰非构建本身慢。
