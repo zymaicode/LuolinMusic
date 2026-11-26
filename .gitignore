@@ -46,3 +46,16 @@ testing/**/ui.xml
 **/Microsoft/Windows/Caches/
 **/*.ver0x*.db
 *.lnk
+
+# Rust 全量迁移测试子区：排除编译产物，只留源码
+testing/android-rust-full-migration/**/target/
+testing/android-rust-full-migration/**/build/
+testing/android-rust-full-migration/**/.gradle/
+testing/android-rust-full-migration/**/.kotlin/
+testing/android-rust-full-migration/**/local.properties
+testing/android-rust-full-migration/**/*.so
+testing/android-rust-full-migration/**/*.apk
+testing/android-rust-full-migration/**/build.log
+
+# flutter pub get 生成文件
+**/.flutter_tool_state

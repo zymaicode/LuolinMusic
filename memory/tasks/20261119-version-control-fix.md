@@ -14,5 +14,11 @@ testing/lin-android镜像只是A2阶段快照(34文件)，缺player_provider/can
 - 验证脚本bug：git check-ignore -q对未忽略文件返回exit1，被try/catch误判成'忽略'。正确做法：exit0=被忽略、exit1=纳入。
 - 未主动commit/push(House rule:除非用户明确要求)。当前664项改动待提交。
 
-## 状态
-版本控制策略已修复，代码不再有丢失风险。待YG决定是否commit(664项:601个android-host代码+文档/memory/测试报告)。
+## 状态（已提交并推送）
+YG授权后已完成4组commit并push到origin/main：
+- f2c2760 feat(android): 纳入完整Android业务代码(602文件,255095行,含lib全部Dart+assets/lin音源资产)
+- ae1a537 chore: 同步音源镜像+bundle构建脚本+.gitignore精细化(14文件)
+- 1dd253d docs: 五项文档同步至当前进度(5文件)
+- 2b610b4 docs: 补充任务记录/实测报告/音源探测脚本(46文件)
+本地=远程(ahead/behind 0 0)，工作区干净。提交前完成脱敏：本机路径(C:\Users\ZYM, E:\dev\flutter等)全部替换为占位符(<USERPROFILE>,<FLUTTER_HOME>,<ANDROID_HOME>)，0处残留；PIN/token/手机号0处。
+git身份沿用历史(zymaicode <redacted@users.noreply.github.com>)，仓库级配置。

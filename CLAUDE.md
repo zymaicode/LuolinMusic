@@ -135,6 +135,7 @@
 | **三实验+质量收敛** | ✅ 内核对照(差异在请求层)+播放页(封面getPic/歌词触控根治)+性能(并发加载)+源自动更新(冷启动拉最新缓存优先)；门禁4门全绿 |
 | **自动智能切源(C方案)** | ✅ 候选池/音源池自动匹配最优候选+跨源findMusic主动发现+同曲同版本无感切换;URL跨会话持久化;全量632单测+门禁全绿 |
 | **安卓端打磨10项** | ✅ 来源标签全链路/取链诊断/偏移自学习/云歌单另存/双源开关/下架引导/一键体检/健康度统计/账号兜底/智能预取；634单测+门禁全绿 |
+| **安卓端Rust全量迁移** | 🔄 进行中（testing/android-rust-full-migration）：纯Rust App终点，逐字节等价；front door+6单元(001~006)done并wire，逐字节一致(11迁移单测+135服务测试)；工具链FRB+rust-anything+rustc1.100就绪；UI=Android原生View(Kotlin薄壳)+Rust core JNI已验证;JS内核不动;双跑kill switch;Wave2 POC done |
 | **工程加固轮** | ✅ 已完成：五项文档v3/探活与候选池健壮性/洛林18单测/AGENT §14门禁+gate-check.ps1(4门全绿) |
 | Windows（EchoMusic） | ⏸ 未开始（v0.6.0，用户定：Android 优先） |
 
