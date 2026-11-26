@@ -1,0 +1,19 @@
+[package]
+name = "luolin_core_frb"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib", "staticlib"]
+
+[dependencies]
+flutter_rust_bridge = "=2.13.0"
+song_match_port = { path = "../../rust/units/unit-002-song-match" }
+pick_best_port = { path = "../../rust/units/unit-003-pick-best" }
+candidate_pool_port = { path = "../../rust/units/unit-004-candidate-pool" }
+probe_classify_port = { path = "../../rust/units/unit-005-probe-classify" }
+lyric_timeline_port = { path = "../../rust/units/unit-006-lyric-timeline" }
+format_port = { path = "../../rust/units/unit-007-format" }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }

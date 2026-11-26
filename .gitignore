@@ -59,3 +59,29 @@ testing/android-rust-full-migration/**/build.log
 
 # flutter pub get 生成文件
 **/.flutter_tool_state
+
+# UI还原测试载体：排除可从原工程再生/生成的目录，只留我们改动的部分
+testing/android-rust-full-migration/flutter-ui-preserved/.dart_tool/
+testing/android-rust-full-migration/flutter-ui-preserved/third_party/
+testing/android-rust-full-migration/flutter-ui-preserved/test/
+testing/android-rust-full-migration/flutter-ui-preserved/build/
+testing/android-rust-full-migration/flutter-ui-preserved/android/.gradle/
+testing/android-rust-full-migration/flutter-ui-preserved/android/build/
+testing/android-rust-full-migration/flutter-ui-preserved/android/app/build/
+testing/android-rust-full-migration/flutter-ui-preserved/rust_builder/build/
+testing/android-rust-full-migration/flutter-ui-preserved/rust/target/
+testing/android-rust-full-migration/flutter-ui-preserved/android/rust/target/
+testing/android-rust-full-migration/flutter-ui-preserved/.flutter-plugins-dependencies
+testing/android-rust-full-migration/flutter-ui-preserved/.flutter_tool_state
+testing/android-rust-full-migration/flutter-ui-preserved/lib/*
+!testing/android-rust-full-migration/flutter-ui-preserved/lib/main.dart
+!testing/android-rust-full-migration/flutter-ui-preserved/lib/providers
+testing/android-rust-full-migration/flutter-ui-preserved/lib/providers/*
+!testing/android-rust-full-migration/flutter-ui-preserved/lib/providers/song_match_provider.dart
+!testing/android-rust-full-migration/flutter-ui-preserved/lib/src
+
+testing/android-rust-full-migration/flutter-ui-preserved/assets/
+testing/android-rust-full-migration/flutter-ui-preserved/android/
+testing/android-rust-full-migration/flutter-ui-preserved/test/
+testing/android-rust-full-migration/flutter-ui-preserved/third_party/
+testing/android-rust-full-migration/flutter-ui-preserved/shaders/

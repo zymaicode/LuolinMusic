@@ -1,0 +1,4 @@
+# UI 100% 还原基线
+lib/ 585 dart 文件 + assets 22 + android 341，从 testing/android-host/md3Music 原样复制（2026-11-26）。
+FRB integrate 只加 rust/ crate + pubspec 依赖 + main.dart 初始化钩子，不改动任何 UI widget/页面代码。
+验证方法：对比本副本 lib/ 与原工程 lib/ 的 md5，widget/页面文件应完全一致。

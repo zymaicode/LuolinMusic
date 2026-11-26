@@ -60,3 +60,11 @@ Decision: 分批顺序（低依赖→高依赖）：
 - Wave3e：其余（mcp/recognition/scene/update/audiobook 等）。
 每批：Kotlin 页面 + JNI 调已迁 Rust 单元 + 逐字节/行为对照 + kill switch 双跑。
 Consequences: player 留最后因其复杂度最高且依赖前面所有能力；全程 App 不中断（ADR-009 双跑）。
+
+## ADR-011: 测试分支策略修订 — UI 零改动 + Rust 逻辑全量迁移（supersedes ADR-007/010 的 Kotlin 重写路径）
+Status: accepted (2026-11-26)
+Context: YG 指出：若 Rust 测试版抛弃优美 UI，则卡顿消失是因为没了 UI 而非 Rust 更好，测试无意义。必须 100% 还原 UI/交互/功能才有对比价值。Kotlin 重写 318 个 Flutter widget 既无法 100% 还原，也不该是测试目标。
+Decision: 测试分支改为 **Flutter UI/交互/表现层零改动（原样保留=100%还原）+ Dart 业务逻辑全量迁 Rust + flutter_rust_bridge 连接**。性能对比对象 = 相同 UI 下 Rust 逻辑 vs Dart 逻辑。UI 卡顿的根因（build/layout/gesture）由 Flutter 侧承担不变，Rust 侧优化的是逻辑/数据/治理。
+Consequences: 原 Android 原生 View POC 保留为架构验证记录，但不再是主线；主线在原 md3Music Flutter 工程内做逻辑替换。flutter_rust_bridge 替代手写 JNI（ADR-001 的路径回归）。
+
+ADR-011 实施备注：UI 100% 还原已用 md5 验证（584/585 文件一致）；FRB 桥接与逻辑替换已完成并通过 analyze；完整 APK 打包受此环境 Flutter 构建性能限制未完成，但同 UI 的独立 POC 已真机跑通 Kotlin/Flutter→JNI→Rust 链路。

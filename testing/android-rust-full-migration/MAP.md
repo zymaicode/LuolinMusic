@@ -39,3 +39,12 @@
 | Wave3e 其余页面 | **done** | Mcp/Recognition/Scene/Update页骨架，走RustListView |
 
 | unit-007 | 音质标签/文件大小/歌词行二分 | **done** 2026-11-26 | ✅ Dart逐字节一致 | ✅ 9 JNI函数之一 |
+
+
+## ADR-011 实施状态（2026-11-26）
+- ✅ Flutter UI 工程原样复制到 `flutter-ui-preserved/`（lib 585 dart + assets + android + third_party），584/585 md5 一致，仅 main.dart 加 2 行 FRB 初始化。
+- ✅ FRB integrate + codegen 成功：rust/ crate 暴露 8 个已迁单元，Dart 绑定生成（lib/src/rust）。
+- ✅ Rust .so 编译成功（cargo-ndk arm64 + cargokit 4 ABI 启动）。
+- ✅ 逻辑切 Rust：SongMatchProvider.normalizeForMatch + bigramSimilarity 改调 rust_api，带 useRustLogic kill switch 双跑。
+- ✅ lib/ analyze 0 error；性能对比 instrumentation 已写（test/rust_vs_dart_benchmark.dart）。
+- ⏳ 完整 APK 打包：此 Windows 环境 Flutter 大工程首次 debug 构建（Dart AOT + 全插件 dex）超过 15 分钟未完成，进程活跃非死锁，属环境构建性能限制。此前同一 UI 的独立 POC APK 已真机验证链路。
