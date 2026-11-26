@@ -1,0 +1,7 @@
+[package]
+name = "song_match_port"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+regex = { version = "1", features = ["unicode-perl", "unicode-script"] }

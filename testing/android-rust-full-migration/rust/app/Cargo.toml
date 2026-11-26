@@ -1,0 +1,20 @@
+[package]
+name = "luolin_rust_app"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "luolin_rust_app"
+path = "src/main.rs"
+
+[dependencies]
+# 现有已迁单元（unit-001）：本地路径引用，零改动
+kugou_server = { path = "../../../android-host/md3Music/kugou_api_server/rust" }
+# unit-002 已迁单元：SongMatch 纯函数（kill switch: RUST_ANYTHING_UNIT_SONG_MATCH=original 回退）
+song_match_port = { path = "../units/unit-002-song-match" }
+candidate_pool_port = { path = "../units/unit-004-candidate-pool" }
+probe_classify_port = { path = "../units/unit-005-probe-classify" }
+lyric_timeline_port = { path = "../units/unit-006-lyric-timeline" }
+pick_best_port = { path = "../units/unit-003-pick-best" }
+clap = { version = "4", features = ["derive"] }
+serde_json = "1"

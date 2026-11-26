@@ -1,0 +1,16 @@
+P|200|audio/mpeg|ok
+P|206|video/mp4|ok
+P|200|application/octet-stream|ok
+P|200|text/html|notAudio
+P|404|audio/mpeg|badStatus
+P|500|AUDIO/MPEG|badStatus
+P|200|Audio/Flac|ok
+F|503|srv
+F|403 VIP|right
+F|404 下架|gone
+F|429 rate limit|rate
+F|timeout|net
+F|超时|net
+F|socket error|net
+F|普通错误|srv
+F|<null>|srv

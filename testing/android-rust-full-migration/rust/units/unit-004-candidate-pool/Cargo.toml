@@ -1,0 +1,7 @@
+[package]
+name = "candidate_pool_port"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+song_match_port = { path = "../unit-002-song-match" }

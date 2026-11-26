@@ -1,0 +1,19 @@
+[package]
+name = "luolin_core"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "luolin_core"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+song_match_port = { path = "../units/unit-002-song-match" }
+pick_best_port = { path = "../units/unit-003-pick-best" }
+candidate_pool_port = { path = "../units/unit-004-candidate-pool" }
+probe_classify_port = { path = "../units/unit-005-probe-classify" }
+lyric_timeline_port = { path = "../units/unit-006-lyric-timeline" }
+format_port = { path = "../units/unit-007-format" }
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"
