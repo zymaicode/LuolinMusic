@@ -61,6 +61,10 @@ class SearchPage extends StatefulWidget {
 class _SearchPageState extends State<SearchPage>
     with SingleTickerProviderStateMixin {
   final TextEditingController _searchController = TextEditingController();
+  // [Luolin] 输入态边界：只在空↔非空切换时 setState 重建整页；
+  // 建议态内连续输入不重建（SearchBar/结果列表避免每字符重建导致 IME/滚动卡顿）。
+  bool _hadInput = false;
+  String _lastInput = '';
   late TabController _tabController;
   List<String> _searchHistory = [];
   String _query = '';
@@ -227,9 +231,17 @@ class _SearchPageState extends State<SearchPage>
 
   /// 输入回调:刷新清除按钮可见性;非空输入防抖 250ms 拉搜索建议。
   void _onSearchInputChanged(String value) {
-    setState(() {});
-    _suggestDebounce?.cancel();
     final q = value.trim();
+    final hasInput = q.isNotEmpty;
+    // [Luolin] 只在三态边界 setState：连续输入建议态不重建整页（IME/滚动流畅）。
+    // wasResult：上一次输入正好等于已提交词（结果态），本次改动需切回建议态。
+    final wasResult = _lastInput.isNotEmpty && _lastInput == _query;
+    if (hasInput != _hadInput || (wasResult && q != _query)) {
+      setState(() {});
+    }
+    _hadInput = hasInput;
+    _lastInput = q;
+    _suggestDebounce?.cancel();
     if (q.isEmpty) return;
     _suggestDebounce = Timer(const Duration(milliseconds: 250), () {
       if (mounted) context.read<KugouProvider>().getSearchSuggest(q);

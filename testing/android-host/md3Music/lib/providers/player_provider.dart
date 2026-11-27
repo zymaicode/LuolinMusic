@@ -507,6 +507,16 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   int _abnormalEndRetries = 0;
   // 记录正在重试的歌曲 ID，切歌后自动重置计数器
   String? _retryingSongId;
+  // [Luolin] 极端操作防抖：快速连点切歌时忽略 350ms 内的重复请求，
+  // 避免并发取链（洛林 WebView dispatch + 酷狗 API）造成卡顿与资源浪费。
+  DateTime? _lastSwitchAt;
+  bool _shouldDebounceSwitch() {
+    final now = DateTime.now();
+    final last = _lastSwitchAt;
+    if (last != null && now.difference(last).inMilliseconds < 350) return true;
+    _lastSwitchAt = now;
+    return false;
+  }
 
   // —— 在线歌曲 CDN 限速自动恢复 ——
   // 部分 Hi-Res 歌曲播放 ~60s 后 CDN 限速（网速从 MB/s 降至 KB/s），
@@ -6365,6 +6375,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> next({bool autoPlay = true}) async {
     if (_playlist.isEmpty) return;
+    if (_shouldDebounceSwitch()) return; // [Luolin] 极端操作防抖
     await _audioService?.resetAutomixRate(_speed);
     _automixPlan = null;
     _automixPlanSongId = null;
@@ -6475,6 +6486,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> previous({bool autoPlay = true}) async {
     if (_playlist.isEmpty) return;
+    if (_shouldDebounceSwitch()) return; // [Luolin] 极端操作防抖
     await _audioService?.resetAutomixRate(_speed);
     _automixPlan = null;
     _automixPlanSongId = null;
