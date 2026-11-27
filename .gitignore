@@ -85,3 +85,6 @@ testing/android-rust-full-migration/flutter-ui-preserved/android/
 testing/android-rust-full-migration/flutter-ui-preserved/test/
 testing/android-rust-full-migration/flutter-ui-preserved/third_party/
 testing/android-rust-full-migration/flutter-ui-preserved/shaders/
+
+# 上游基线对照实验产物（从 open-source/md3Music 可再生，含大文件不入库）
+testing/upstream-md3-baseline/
