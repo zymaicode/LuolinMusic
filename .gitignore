@@ -88,3 +88,11 @@ testing/android-rust-full-migration/flutter-ui-preserved/shaders/
 
 # 上游基线对照实验产物（从 open-source/md3Music 可再生，含大文件不入库）
 testing/upstream-md3-baseline/
+
+# A/B/C体验测试子区：排除生成物
+testing/jank-abc/**/build/
+testing/jank-abc/**/.dart_tool/
+testing/jank-abc/**/target/
+testing/jank-abc/**/.gradle/
+testing/jank-abc/**/build.log
+testing/jank-abc/**/jniLibs/

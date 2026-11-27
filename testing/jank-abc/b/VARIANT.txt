@@ -1,0 +1,1 @@
+方案 B — applicationId com.md3music.jankb

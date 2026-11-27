@@ -1,0 +1,1 @@
+方案 A — applicationId com.md3music.janka
