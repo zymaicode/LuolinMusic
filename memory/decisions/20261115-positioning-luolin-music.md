@@ -605,3 +605,17 @@ kw / tx / wy / mg / bd 五源；取链 getMusicUrl；歌词 getLyric；代理；
 - 文档：CLAUDE.md §3、PRD §4.1/4.5/4.7/F-007/F-008/F-026/§10.1、TRD §7.5/§23/§25/§12.4/§22、ARD 任务表与变更日志。
 - 代码：`luolin_fallback_service.dart` 需从 fallback 改为**并列候选提供者**；
   `kugou_api_client.dart` 的"全档失败才介入"钩子需移除；搜索层需新增并列合并渲染。
+
+## R38：Rust 逻辑迁移实测结论 — 不更改主线方向，Rust 资产保留备用（2026-11-27）
+
+**背景**：为定位卡顿，做了 A/B/C 三方案真机对比（A=延迟WebView初始化、B=禁用洛林层、C=清WebView定时器），YG 实测 A 方案效果显著并确认并入原项目。随后做关键对比实验：原项目+A（纯Dart逻辑）vs Rust测试载体+A（业务逻辑走Rust），两者 UI/交互 100% 一致，唯一差异是逻辑跑 Dart 还是 Rust。
+
+**实测结论**：两版流畅度**差不多** → Rust 逻辑迁移对性能**没有独立贡献**。卡顿主因是耦合层常驻 WebView 内核（已被 A 方案缓解），不在 Dart/Rust 逻辑层。
+
+**决策**：
+1. **不更改原项目方向**：继续 Flutter + 自研音源治理层 + WebView 洛林内核的现有架构。
+2. **不归档 Rust**：testing/android-rust-full-migration、testing/jank-abc 及 toolchain 中的 Rust/FRB 资产保留备用（未来若需跨平台内核/性能重构可用），但不作为主线。
+3. A 方案（延迟8秒初始化 WebView）已成为正式代码的一部分。
+4. 其余 A/B/C 测试版、上游基线实验产物等整理归档，仓库保持干净。
+
+**影响**：PRD/TRD 无需求变更（不改变产品功能）；ARD 变更日志登记；CLAUDE 状态行更新为'Rust 迁移实测无独立收益、保留备用、主线不变'。
