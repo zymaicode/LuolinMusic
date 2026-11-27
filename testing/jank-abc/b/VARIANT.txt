@@ -1,1 +1,2 @@
-方案 B — applicationId com.md3music.jankb
+方案 B — 洛林-B 禁洛林 — applicationId com.md3music.jankb
+已装机验证，桌面名称：洛林-B 禁洛林

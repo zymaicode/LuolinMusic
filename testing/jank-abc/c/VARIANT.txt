@@ -1,1 +1,2 @@
-方案 C — applicationId com.md3music.jankc
+方案 C — 洛林-C 清定时 — applicationId com.md3music.jankc
+已装机验证，桌面名称：洛林-C 清定时

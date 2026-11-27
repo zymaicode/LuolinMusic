@@ -1,1 +1,2 @@
-方案 A — applicationId com.md3music.janka
+方案 A — 洛林-A 延迟 — applicationId com.md3music.janka
+已装机验证，桌面名称：洛林-A 延迟
