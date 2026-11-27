@@ -260,11 +260,13 @@ Future<(bool, bool, bool, ThemeMode?)> runBootstrap() async {
   // [Luolin] 后台加载已启用的洛林取链源（T-085 后续）。不阻塞首帧：
   // 冷启动后点洛林条目要能立即取链，脚本必须像其它服务一样在启动时就位。
   // 音源管理页后续进入时仍会 _probe，loadScript 幂等，二者不冲突。
-  unawaited(
-    LuolinSourceBootstrap.instance.loadAllEnabled().catchError((Object e) {
-      debugPrint('[LinBoot] 启动加载失败(忽略): $e');
-    }),
-  );
+  // [Luolin] 方案A（2026-11-27，YG确认并入）+ Rust逻辑载体：延迟初始化 WebView。
+  // 用于与原项目+A方案整体对比，验证Rust逻辑迁移本身的性能价值。
+  unawaited(Future.delayed(const Duration(seconds: 8), () {
+    return LuolinSourceBootstrap.instance.loadAllEnabled().catchError((Object e) {
+      debugPrint('[LinBoot] 延迟启动加载失败(忽略): $e');
+    });
+  }));
 
   // 注册 Android 长按应用图标 Shortcut 回调。
   // initialize 必须在 runApp 之前调用，以便冷启动时能接收到 shortcut 触发。
