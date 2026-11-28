@@ -16,6 +16,11 @@ import '../../widgets/player_artwork_image.dart';
 /// [elapsedMs] 为累计播放毫秒。纯函数，便于单测。
 double linDiscAngle(int elapsedMs) => (elapsedMs / 20000.0) * 2 * math.pi;
 
+/// 单帧角度增量（弧度）。[dtUs] 是微秒，[periodMs] 是毫秒——内部统一换算，
+/// 防止单位混用导致转速错误（回归测试用）。
+double linDiscAngleDelta(int dtUs, {int periodMs = 20000}) =>
+    (dtUs / 1000.0 / periodMs) * 2 * math.pi;
+
 /// 每圈毫秒数（PRD F-022：唱片 20s/圈）。
 const int kLinDiscPeriodMs = 20000;
 
@@ -70,9 +75,11 @@ class _LinDiscArtworkState extends State<LinDiscArtwork> {
   void _onTick() {
     final now = DateTime.now().microsecondsSinceEpoch;
     if (_lastTickUs == 0) { _lastTickUs = now; return; }
-    final dt = (now - _lastTickUs).clamp(0, 64000); // 后台回来钳制大dt
+    // [Luolin] 修转速bug：now 是微秒，kLinDiscPeriodMs 是毫秒，必须先换算，
+    // 否则 dt(µs)/20000(ms) 会让转速快 1000 倍。钳制 64ms 防后台回来跳变。
+    final dtMs = ((now - _lastTickUs) / 1000.0).clamp(0.0, 64.0);
     _lastTickUs = now;
-    final next = _angle.value + (dt / kLinDiscPeriodMs) * 2 * math.pi;
+    final next = _angle.value + linDiscAngleDelta((dtMs * 1000).round());
     _angle.value = next >= 2 * math.pi ? next - 2 * math.pi : next;
   }
 
