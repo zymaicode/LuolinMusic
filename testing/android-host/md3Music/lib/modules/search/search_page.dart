@@ -49,6 +49,12 @@ const List<(String, String)> kSearchTabs = [
   ('lyric', '歌词'),
 ];
 
+/// [Luolin] 类型页标识（供 TvScrollRegion memoryKey）。
+class _PageKey {
+  const _PageKey(this.key);
+  final String key;
+}
+
 class SearchPage extends StatefulWidget {
   /// 打开时预填并立即执行的查询（桌面顶部工具栏搜索框提交时传入，见计划 4.3）。
   final String? initialQuery;
@@ -74,6 +80,8 @@ class _SearchPageState extends State<SearchPage>
   List<String> _searchHistory = [];
   String _query = '';
   String _currentSearchType = 'song';
+  // [Luolin] 每页内双源分段：0=酷狗源，1=洛林源（两源同级，各自独立列表）。
+  int _sourceTabIndex = 0;
 
   /// 搜索建议防抖:onChanged 里 250ms 内的连续输入只发最后一次建议请求。
   Timer? _suggestDebounce;
@@ -530,37 +538,17 @@ class _SearchPageState extends State<SearchPage>
       controller: _tabController,
       physics: const TabSnapPhysics(),
       children: [
-        TvScrollRegion(
-          memoryKey: 'tv/search-song',
-          horizontalEdge: DpadEdgeBehavior.leave,
-          child: _buildSongResults(),
-        ),
-        TvScrollRegion(
-          memoryKey: 'tv/search-album',
-          horizontalEdge: DpadEdgeBehavior.leave,
-          child: _buildAlbumResults(),
-        ),
-        TvScrollRegion(
-          memoryKey: 'tv/search-artist',
-          horizontalEdge: DpadEdgeBehavior.leave,
-          child: _buildArtistResults(),
-        ),
-        TvScrollRegion(
-          memoryKey: 'tv/search-playlist',
-          horizontalEdge: DpadEdgeBehavior.leave,
-          child: _buildPlaylistResults(),
-        ),
+        _sourceWrapped(const _PageKey('tv/search-song'), 0, _buildSongResults()),
+        _sourceWrapped(const _PageKey('tv/search-album'), 1, _buildAlbumResults()),
+        _sourceWrapped(const _PageKey('tv/search-artist'), 2, _buildArtistResults()),
+        _sourceWrapped(const _PageKey('tv/search-playlist'), 3, _buildPlaylistResults()),
         // 云盘结果页（随搜索页「云盘」tab 一并下线，入口仍在我的 → 云盘）：
         // TvScrollRegion(
         //   memoryKey: 'tv/search-cloud',
         //   horizontalEdge: DpadEdgeBehavior.leave,
         //   child: _buildCloudResults(),
         // ),
-        TvScrollRegion(
-          memoryKey: 'tv/search-lyric',
-          horizontalEdge: DpadEdgeBehavior.leave,
-          child: _buildLyricResults(),
-        ),
+        _sourceWrapped(const _PageKey('tv/search-lyric'), 4, _buildLyricResults()),
       ],
     );
   }
@@ -694,112 +682,147 @@ class _SearchPageState extends State<SearchPage>
     return out;
   }
 
+  /// [Luolin] 双源分段控件：酷狗源 / 洛林源，放在每个类型子页顶部。
+  /// [Luolin] 每类型页的包装：顶部双源分段 + 对应源内容。
+  Widget _sourceWrapped(_PageKey key, int typeIndex, Widget kugouChild) {
+    final cs = Theme.of(context).colorScheme;
+    final isLin = _sourceTabIndex == 1;
+    return Column(children: [
+      _buildSourceSwitcher(cs),
+      Expanded(
+        child: isLin
+            ? _buildLinSourcePanel(typeIndex)
+            : TvScrollRegion(
+                memoryKey: key.key,
+                horizontalEdge: DpadEdgeBehavior.leave,
+                child: kugouChild,
+              )),
+    ]);
+  }
+
+  /// [Luolin] 洛林源面板：仅歌曲类型有真实结果，其余类型诚实提示。
+  Widget _buildLinSourcePanel(int typeIndex) {
+    final cs = Theme.of(context).colorScheme;
+    if (typeIndex == 0) return _buildSongResults();
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.travel_explore, size: 40, color: cs.onSurfaceVariant),
+          const SizedBox(height: 12),
+          Text('洛林音源暂不支持该类型搜索',
+            style: TextStyle(color: cs.onSurfaceVariant, fontSize: 14)),
+          const SizedBox(height: 6),
+          Text('当前仅「歌曲」页提供洛林并列结果',
+            style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12)),
+        ]),
+      ),
+    );
+  }
+
+  Widget _buildSourceSwitcher(ColorScheme cs) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.xs),
+      child: Row(children: [
+        Expanded(child: _sourceChip('酷狗源', 0, cs)),
+        const SizedBox(width: AppSpacing.sm),
+        Expanded(child: _sourceChip('洛林源', 1, cs)),
+      ]),
+    );
+  }
+
+  Widget _sourceChip(String label, int idx, ColorScheme cs) {
+    final selected = _sourceTabIndex == idx;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => setState(() => _sourceTabIndex = idx),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        decoration: BoxDecoration(
+          color: selected ? cs.primaryContainer : cs.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(20),
+        ),
+        alignment: Alignment.center,
+        child: Text(label, style: TextStyle(
+          fontSize: 13,
+          color: selected ? cs.onPrimaryContainer : cs.onSurfaceVariant,
+          fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
+        )),
+      ),
+    );
+  }
   Widget _buildSongResults() {
     final kugouProvider = context.watch<KugouProvider>();
+    final cs = Theme.of(context).colorScheme;
 
     if (kugouProvider.isLoading &&
-        (kugouProvider.searchResults?.songs.isEmpty ?? true)) {
+        (kugouProvider.searchResults?.songs.isEmpty ?? true) &&
+        _sourceTabIndex == 0) {
       return const Center(child: M3ELoadingIndicator());
     }
-
     if (kugouProvider.error != null &&
-        (kugouProvider.searchResults?.songs.isEmpty ?? true)) {
+        (kugouProvider.searchResults?.songs.isEmpty ?? true) &&
+        _sourceTabIndex == 0) {
       return _buildErrorState(kugouProvider.error!, () {
         kugouProvider.clearError();
         _performSearchByType(_query, 'song');
       });
     }
 
-    final searchResults = kugouProvider.searchResults;
-    List<Song> results = [];
-
-    if (searchResults != null && searchResults.songs.isNotEmpty) {
-      results = searchResults.songs.map((e) => e.toSong()).toList();
+    // [Luolin] 双源分段：0=酷狗源（原逻辑），1=洛林源（独立列表）。
+    final isLin = _sourceTabIndex == 1;
+    List<Song> results;
+    if (isLin) {
+      results = _showLin ? List<Song>.from(_linResults) : <Song>[];
+    } else {
+      final searchResults = kugouProvider.searchResults;
+      results = (searchResults != null && searchResults.songs.isNotEmpty)
+          ? searchResults.songs.map((e) => e.toSong()).toList()
+          : <Song>[];
     }
 
-    // [Luolin] R35 方案 A：洛林结果**并列追加**在酷狗结果之后。
-    // 同一首歌两源都有 → 两条都保留（这是 feature，不是 bug）。
-    // 洛林条目自带 sourceTag → SongListItem 标「洛林·XX」徽章；
-    // 酷狗条目 sourceTag 为 null → 不显示徽章，与原来完全一致。
-    // [Luolin] F-008 按开关决定是否并列洛林结果（R35 默认开）
-    if (_showLin && _linResults.isNotEmpty) {
-      results = <Song>[...results, ..._linResults];
-    }
-
-    if (results.isEmpty) {
-      return _buildNoResult();
-    }
-    return NotificationListener<ScrollNotification>(
-      onNotification: (notification) {
-        if (notification is ScrollEndNotification &&
-            notification.metrics.pixels >=
-                notification.metrics.maxScrollExtent - 200) {
-          context.read<KugouProvider>().loadMoreSearchResults(type: 'song');
-        }
-        return false;
-      },
-      child: Column(
-        children: [
-          Expanded(
-            child: ListView.builder(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.lg,
-                vertical: AppSpacing.sm,
-              ),
-              itemCount: results.length,
-              itemBuilder: (context, index) {
-                return SongListItem(
-                  song: results[index],
-                  showDuration: false,
-                  trailingActions: SongTrailingActions.detailAndMv,
-                  onTap: () {
-                    context.read<PlayerProvider>().playOnlinePlaylist(
-                      results,
-                      index,
-                    );
+    return Column(
+      children: [
+        Expanded(
+          child: results.isEmpty
+              ? (isLin && _linSearching
+                  ? const Center(child: M3ELoadingIndicator())
+                  : _buildNoResult())
+              : NotificationListener<ScrollNotification>(
+                  onNotification: (notification) {
+                    if (!isLin &&
+                        notification is ScrollEndNotification &&
+                        notification.metrics.pixels >=
+                            notification.metrics.maxScrollExtent - 200) {
+                      context.read<KugouProvider>().loadMoreSearchResults(type: 'song');
+                    }
+                    return false;
                   },
-                );
-              },
-            ),
-          ),
-          if (kugouProvider.isLoading)
-            const Padding(
-              padding: EdgeInsets.all(AppSpacing.md),
-              child: M3ELoadingIndicator(constraints: BoxConstraints.tightFor(width: 24, height: 24)),
-            ),
-          // [Luolin] 洛林源仍在搜索（晚到）：底部给一行轻提示。
-          // 故意不用 loading indicator —— 酷狗首屏已就绪，不能让它看起来还在转。
-          if (_linSearching)
-            Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.lg,
-                vertical: AppSpacing.md,
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.travel_explore,
-                    size: 14,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  child: ListView.builder(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.lg, vertical: AppSpacing.sm),
+                    itemCount: results.length + (isLin && _linSearching ? 1 : 0),
+                    itemBuilder: (context, index) {
+                      if (index >= results.length)
+                        return const Padding(
+                          padding: EdgeInsets.all(AppSpacing.md),
+                          child: M3ELoadingIndicator(),
+                        );
+                      return SongListItem(
+                        song: results[index],
+                        showDuration: false,
+                        trailingActions: SongTrailingActions.detailAndMv,
+                        onTap: () {
+                          context.read<PlayerProvider>().playOnlinePlaylist(
+                            results, index);
+                        },
+                      );
+                    },
                   ),
-                  const SizedBox(width: 6),
-                  Text(
-                    '洛林源搜索中…',
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
-                  ),
-                ],
-              ),
-            ),
-          // loadMore 失败(已有数据时的 error):底部给出可重试入口。
-          if (kugouProvider.error != null) _buildLoadMoreRetry('song'),
+                )),
         ],
-      ),
-    );
+      );
   }
-
-  /// 加载更多失败的兜底行:已有数据但翻页请求出错时,列表底部提供重试。
   Widget _buildLoadMoreRetry(String type) {
     final colorScheme = Theme.of(context).colorScheme;
     void retry() {
