@@ -34,6 +34,7 @@ import 'explore_sections.dart';
 import 'hot_search_board_card.dart';
 import 'search_section_header.dart';
 import '../../services/lin/luolin_search_service.dart'; // [Luolin] 双源并列搜索
+import '../../services/lin/lin_runtime.dart'; // [Luolin] 搜索结果封面补取
 import '../../data/repositories/settings_repository.dart'; // [Luolin] F-008 双源开关
 
 /// 搜索页签单一来源:(接口 type, 展示文案)。
@@ -652,8 +653,12 @@ class _SearchPageState extends State<SearchPage>
       _linResults = const <Song>[];
     });
     try {
-      final list = await LuolinSearchService.instance.searchAll(keywords);
+      var list = await LuolinSearchService.instance.searchAll(keywords);
       // [Luolin] 极端操作：旧词结果晚到时丢弃，防止串入新词结果。
+      if (!mounted || _currentLinQuery != keywords) return;
+      // [Luolin] 封面补取：落雪搜索结果常无 img，列表会显示单音符占位。
+      // 对无封面的前 12 条并发 getPic（有进程缓存），补回真实封面；限流避免打爆 WebView。
+      list = await _fillLinArtwork(list, keywords);
       if (!mounted || _currentLinQuery != keywords) return;
       setState(() {
         _linResults = list;
@@ -667,6 +672,26 @@ class _SearchPageState extends State<SearchPage>
         _linSearching = false;
       });
     }
+  }
+
+  /// [Luolin] 给无封面的洛林结果并发补取封面（限前12条，避免打爆 WebView）。
+  Future<List<Song>> _fillLinArtwork(List<Song> list, String keywords) async {
+    final need = <int>[];
+    for (var i = 0; i < list.length && need.length < 12; i++) {
+      if (list[i].artworkUri == null || list[i].artworkUri!.isEmpty) need.add(i);
+    }
+    if (need.isEmpty) return list;
+    final out = List<Song>.from(list);
+    await Future.wait(need.map((i) async {
+      final s = out[i]; final tag = s.sourceTag; final info = s.linMusicInfo;
+      if (tag == null || info == null) return;
+      final parts = tag.split(':'); if (parts.length < 2) return;
+      try {
+        final url = await LinRuntime.instance.getPic(parts[1], info);
+        if (url != null && url.isNotEmpty) out[i] = s.copyWith(artworkUri: url);
+      } catch (_) {}
+    }));
+    return out;
   }
 
   Widget _buildSongResults() {

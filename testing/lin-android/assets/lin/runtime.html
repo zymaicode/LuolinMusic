@@ -449,12 +449,20 @@
 
   // [Luolin] 补取封面：落雪搜索结果常无img字段，用各平台getPic单独取
   window.__linPic = function (platform, songInfo, callId) {
+    // [Luolin] 优先用 bundle 平台的 getPic（kg/kw/tx 有真实实现），
+    // fallback 到 user_api 脚本源（fish/xinghai2 无 getPic）。
     var sdk = window.__linMusicSdk;
+    var bundleGetPic = sdk && typeof sdk.getPic === 'function' ? sdk.getPic : null;
     var src = sdk && sdk.sources && sdk.sources[platform];
-    if (!src || typeof src.getPic !== 'function') {
+    if (!bundleGetPic && (!src || typeof src.getPic !== 'function')) {
       reply(callId, JSON.stringify({ ok: false, error: 'getPic unavailable' })); return;
     }
-    Promise.resolve(src.getPic(songInfo)).then(function (url) {
+    // [Luolin] 字段兼容：musicSdk getPic(kg) 需要 audioId/hash/albumId，
+    // 搜索归一结构里是 albumAudioId —— 补齐别名字段，不改 vendor bundle。
+    var info = Object.assign({}, songInfo);
+    if (info.audioId == null) info.audioId = info.albumAudioId || info.hash || info.songmid || '';
+    if (info.hash == null) info.hash = info.songmid || '';
+    Promise.resolve(bundleGetPic ? bundleGetPic(platform, info) : src.getPic(info)).then(function (url) {
       reply(callId, JSON.stringify({ ok: true, url: url }));
     }).catch(function (err) {
       reply(callId, JSON.stringify({ ok: false, error: String(err && err.message || err) }));

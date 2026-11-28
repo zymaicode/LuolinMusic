@@ -37,3 +37,12 @@ export async function getPlaylist(platform, id) {
   const res = await s.songList.getListDetail(id)
   return res
 }
+/**
+ * [Luolin] 封面补取：调各平台的 getPic（vendor index.js 已有，只 re-export）。
+ * 落雪搜索结果常无 img，用此按平台补真实封面（铁律8：不改 vendor 源码）。
+ */
+export async function getPic(platform, songInfo) {
+  const s = sources[platform]
+  if (!s || typeof s.getPic !== 'function') throw new Error('getPic not supported: ' + platform)
+  return await s.getPic(songInfo)
+}

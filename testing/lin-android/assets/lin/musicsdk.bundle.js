@@ -302,6 +302,7 @@ var __linMusicSdk = (() => {
   // entry.js
   var entry_exports = {};
   __export(entry_exports, {
+    getPic: () => getPic,
     getPlaylist: () => getPlaylist,
     search: () => search,
     sources: () => sources2
@@ -8343,6 +8344,11 @@ ${result.lyric}`;
     }
     const res = await s.songList.getListDetail(id);
     return res;
+  }
+  async function getPic(platform, songInfo) {
+    const s = sources2[platform];
+    if (!s || typeof s.getPic !== "function") throw new Error("getPic not supported: " + platform);
+    return await s.getPic(songInfo);
   }
   return __toCommonJS(entry_exports);
 })();
