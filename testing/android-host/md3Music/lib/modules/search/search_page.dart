@@ -438,6 +438,14 @@ class _SearchPageState extends State<SearchPage>
                     useBackgroundImage: useBackgroundImage,
                   ),
                 ),
+               // [Luolin] 双源分段 pinned：滑动时始终置顶，随时切换酷狗/洛林。
+               if (inResultState)
+                 SliverPersistentHeader(
+                   pinned: true,
+                   delegate: _SourceSwitcherDelegate(
+                     child: _buildSourceSwitcher(colorScheme),
+                   ),
+                 ),
             ];
           },
           body: Column(
@@ -700,10 +708,8 @@ class _SearchPageState extends State<SearchPage>
   /// [Luolin] 双源分段控件：酷狗源 / 洛林源，放在每个类型子页顶部。
   /// [Luolin] 每类型页的包装：顶部双源分段 + 对应源内容。
   Widget _sourceWrapped(_PageKey key, int typeIndex, Widget kugouChild) {
-    final cs = Theme.of(context).colorScheme;
     final isLin = _sourceTabIndex == 1;
     return Column(children: [
-      _buildSourceSwitcher(cs),
       Expanded(
         child: isLin
             ? _buildLinSourcePanel(typeIndex)
@@ -747,7 +753,7 @@ class _SearchPageState extends State<SearchPage>
           Text('洛林音源暂不支持该类型搜索',
             style: TextStyle(color: cs.onSurfaceVariant, fontSize: 14)),
           const SizedBox(height: 6),
-          Text('当前仅「歌曲」页提供洛林并列结果',
+          Text('当前「歌曲」「歌单」页提供洛林结果',
             style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12)),
         ]),
       ),
@@ -1677,6 +1683,19 @@ class _SearchAlbumCard extends StatelessWidget {
   }
 }
 
+/// [Luolin] 双源分段 pinned sliver delegate（滑动置顶）。
+class _SourceSwitcherDelegate extends SliverPersistentHeaderDelegate {
+  _SourceSwitcherDelegate({required this.child});
+  final Widget child;
+  static const double kHeight = 56;
+  @override double get minExtent => kHeight;
+  @override double get maxExtent => kHeight;
+  @override bool shouldRebuild(covariant _SourceSwitcherDelegate old) => child != old.child;
+  @override Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) {
+    final cs = Theme.of(context).colorScheme;
+    return Container(color: cs.surface, child: child);
+  }
+}
 class _TabBarDelegate extends SliverPersistentHeaderDelegate {
   final TabBar tabBar;
   /// 启用壁纸时让页面底层背景直接透出。
