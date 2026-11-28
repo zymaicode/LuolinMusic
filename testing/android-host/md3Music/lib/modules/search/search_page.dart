@@ -76,6 +76,8 @@ class _SearchPageState extends State<SearchPage>
   // 避免多次并发洛林 WebView dispatch + 酷狗 API 造成卡顿。
   String? _searchInFlight;
   String? _currentLinQuery; // [Luolin] 洛林结果归属词，防快速切词时旧结果串入新词
+  // [Luolin] 洛林歌单搜索结果（落雪 songList.search 归一）
+  List<Map<String, dynamic>> _linPlaylists = const [];
   late TabController _tabController;
   List<String> _searchHistory = [];
   String _query = '';
@@ -284,6 +286,8 @@ class _SearchPageState extends State<SearchPage>
     // [Luolin] R35：洛林源与酷狗**并发**发起，晚到就追加，绝不阻塞酷狗首屏。
     // 两源同级，不 await 洛林的完成 —— 某源慢/失败只影响它自己那几条。
     unawaited(_searchLuolin(_query));
+    // [Luolin] 歌单搜索（与歌曲搜索并发，落雪 songList.search 全平台支持）。
+    unawaited(_searchLinPlaylists(_query));
 
     final kugouProvider = context.read<KugouProvider>();
     await kugouProvider.search(_query, type: 'song');
@@ -662,6 +666,17 @@ class _SearchPageState extends State<SearchPage>
     }
   }
 
+  /// [Luolin] 洛林歌单搜索（并发，带归属词校验防串词）。
+  Future<void> _searchLinPlaylists(String keywords) async {
+    if (!mounted) return;
+    final mark = keywords;
+    try {
+      final list = await LuolinSearchService.instance.searchPlaylists(keywords);
+      if (!mounted || _currentLinQuery != mark) return;
+      setState(() => _linPlaylists = list);
+    } catch (_) {}
+  }
+
   /// [Luolin] 给无封面的洛林结果并发补取封面（限前12条，避免打爆 WebView）。
   Future<List<Song>> _fillLinArtwork(List<Song> list, String keywords) async {
     final need = <int>[];
@@ -704,6 +719,25 @@ class _SearchPageState extends State<SearchPage>
   Widget _buildLinSourcePanel(int typeIndex) {
     final cs = Theme.of(context).colorScheme;
     if (typeIndex == 0) return _buildSongResults();
+    if (typeIndex == 3) {
+      // [Luolin] 歌单页：落雪 songList.search 全平台支持，真实结果。
+      if (_linPlaylists.isEmpty) return _buildNoResult();
+      return PinchableGridView(
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.sm),
+        childAspectRatio: 0.8,
+        spacing: AppSpacing.md,
+        itemCount: _linPlaylists.length,
+        itemBuilder: (context, index) {
+          final pl = _linPlaylists[index];
+          return _SearchAlbumCard(
+            name: (pl['name'] ?? '').toString().replaceAll(RegExp(r'<[^>]*>'), ''),
+            artist: '${pl['total'] ?? pl['trackCount'] ?? 0} 首 · 洛林·${pl['source'] ?? ''}',
+            artworkUri: pl['img']?.toString() ?? pl['cover']?.toString(),
+            icon: Icons.queue_music,
+          );
+        },
+      );
+    }
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.lg),

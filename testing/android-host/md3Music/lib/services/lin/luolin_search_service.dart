@@ -147,4 +147,34 @@ class LuolinSearchService {
       linMusicInfo: Map<String, dynamic>.from(raw),
     );
   }
+
+  /// [Luolin] 歌单搜索结果（落雪 songList.search 归一）。
+  static List<Map<String, dynamic>> parsePlaylists(Map<String, dynamic> res) {
+    final data = res['data'];
+    if (res['ok'] != true || data is! Map) return const [];
+    final list = data['list'];
+    if (list is! List) return const [];
+    return list.whereType<Map>().map((m) => Map<String, dynamic>.from(m)).toList();
+  }
+
+  /// [Luolin] 并发搜各平台歌单，返回归一化 map 列表（带 source 字段）。
+  Future<List<Map<String, dynamic>>> searchPlaylists(String keyword) async {
+    if (!LuolinSourceService.instance.enabled || keyword.trim().isEmpty)
+      return const [];
+    final sw = Stopwatch()..start();
+    final futures = _platforms.map((p) async {
+      try {
+        final res = await LinRuntime.instance.searchPlaylists(p, keyword)
+            .timeout(_budget);
+        return parsePlaylists(res);
+      } catch (_) {
+        return <Map<String, dynamic>>[];
+      }
+    });
+    final chunks = await Future.wait(futures);
+    final out = <Map<String, dynamic>>[];
+    for (final c in chunks) { out.addAll(c); }
+    debugPrint('[LinSearch] 歌单 "$keyword" => ${out.length} 条，耗时 ${sw.elapsedMilliseconds}ms');
+    return out;
+  }
 }

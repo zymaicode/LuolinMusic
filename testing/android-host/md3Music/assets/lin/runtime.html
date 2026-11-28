@@ -469,6 +469,18 @@
     });
   };
 
+  // [Luolin] 歌单搜索：调 bundle 各平台 songList.search（返回 {list,total,source}）。
+  window.__linPlaylistSearch = function (platform, keyword, page, limit, callId) {
+    var sdk = window.__linMusicSdk;
+    if (!sdk || typeof sdk.searchPlaylists !== 'function') {
+      reply(callId, JSON.stringify({ ok: false, error: 'searchPlaylists unavailable' })); return;
+    }
+    Promise.resolve(sdk.searchPlaylists(platform, keyword, page, limit)).then(function (res) {
+      reply(callId, JSON.stringify({ ok: true, data: res }));
+    }).catch(function (err) {
+      reply(callId, JSON.stringify({ ok: false, error: String(err && err.message || err) }));
+    });
+  };
   log('[runtime] page loaded, runtime=' + (typeof window.__linRuntime));
   try { LinBridge.postMessage(JSON.stringify({ kind: 'ready' })); } catch (e) {
     log('[fatal] LinBridge channel missing: ' + e.message);

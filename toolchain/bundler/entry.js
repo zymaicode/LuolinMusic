@@ -46,3 +46,14 @@ export async function getPic(platform, songInfo) {
   if (!s || typeof s.getPic !== 'function') throw new Error('getPic not supported: ' + platform)
   return await s.getPic(songInfo)
 }
+
+/**
+ * [Luolin] 歌单搜索：调各平台 songList.search（vendor 已有，只 re-export）。
+ */
+export async function searchPlaylists(platform, keyword, page = 1, limit = 20) {
+  const s = sources[platform]
+  if (!s || !s.songList || typeof s.songList.search !== 'function') {
+    throw new Error('playlist search not supported: ' + platform)
+  }
+  return await s.songList.search(keyword, page, limit)
+}

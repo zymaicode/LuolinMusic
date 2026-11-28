@@ -305,6 +305,7 @@ var __linMusicSdk = (() => {
     getPic: () => getPic,
     getPlaylist: () => getPlaylist,
     search: () => search,
+    searchPlaylists: () => searchPlaylists,
     sources: () => sources2
   });
   init_process_shim();
@@ -8349,6 +8350,13 @@ ${result.lyric}`;
     const s = sources2[platform];
     if (!s || typeof s.getPic !== "function") throw new Error("getPic not supported: " + platform);
     return await s.getPic(songInfo);
+  }
+  async function searchPlaylists(platform, keyword, page = 1, limit = 20) {
+    const s = sources2[platform];
+    if (!s || !s.songList || typeof s.songList.search !== "function") {
+      throw new Error("playlist search not supported: " + platform);
+    }
+    return await s.songList.search(keyword, page, limit);
   }
   return __toCommonJS(entry_exports);
 })();

@@ -358,6 +358,13 @@ class LinRuntime {
   Future<Map<String, dynamic>> getPlaylist(String platform, String id) =>
       _call('__linSongList(' + jsonEncode(platform) + ', ' + jsonEncode(id) + ', __CALLID__)');
 
+  /// [Luolin] 歌单搜索（各平台 songList.search）。
+  Future<Map<String, dynamic>> searchPlaylists(String platform, String keyword,
+      {int page = 1, int limit = 20}) async {
+    return _call('__linPlaylistSearch(' + jsonEncode(platform) + ', ' +
+        jsonEncode(keyword) + ', ' + page.toString() + ', ' + limit.toString() +
+        ', __CALLID__)');
+  }
   /// [Luolin] 补取封面（落雪搜索结果常无img字段）。
   Future<String?> getPic(String platform, Map<String, dynamic> musicInfo) async {
     try {
