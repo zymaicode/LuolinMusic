@@ -185,6 +185,11 @@ class Song {
     this.linMusicInfo,
   });
 
+  /// [Luolin] UI 层"同一条"判定：id + sourceTag 都相同才算同一条目。
+  /// 双源同级并列（R35）时，酷狗与洛林的同曲可能有相同 hash(id)，
+  /// 只用 id 判断会把两条都标成"正在播放"（bug）。必须带上来源区分。
+  /// 注意：这与 CandidatePool.sameRecording（同曲不同源归同一实体）语义不同。
+  bool isSameIdentity(Song other) => id == other.id && sourceTag == other.sourceTag;
   String get displayDuration {
     final minutes = duration.inMinutes.remainder(60).toString().padLeft(2, '0');
     final seconds = duration.inSeconds.remainder(60).toString().padLeft(2, '0');

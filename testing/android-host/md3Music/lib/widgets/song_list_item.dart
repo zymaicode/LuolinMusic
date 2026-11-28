@@ -724,7 +724,7 @@ class SongListItem extends StatelessWidget {
     final playbackRowState = context.select<PlayerProvider, (bool, bool)>((
       provider,
     ) {
-      final isCurrent = provider.currentSong?.id == song.id;
+      final isCurrent = provider.currentSong != null && provider.currentSong!.isSameIdentity(song); // [Luolin] id+sourceTag
       // 非当前行不展示播放动画，不需要跟随全局播放/暂停状态重建。
       return (isCurrent, isCurrent && provider.isPlaying);
     });
