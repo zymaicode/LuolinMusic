@@ -65,6 +65,10 @@ class _SearchPageState extends State<SearchPage>
   // 建议态内连续输入不重建（SearchBar/结果列表避免每字符重建导致 IME/滚动卡顿）。
   bool _hadInput = false;
   String _lastInput = '';
+  // [Luolin] 搜索提交防重：快速连点历史/热搜/键盘时忽略同词重复请求，
+  // 避免多次并发洛林 WebView dispatch + 酷狗 API 造成卡顿。
+  String? _searchInFlight;
+  String? _currentLinQuery; // [Luolin] 洛林结果归属词，防快速切词时旧结果串入新词
   late TabController _tabController;
   List<String> _searchHistory = [];
   String _query = '';
@@ -251,6 +255,9 @@ class _SearchPageState extends State<SearchPage>
   Future<void> _performSearch(String query) async {
     final q = query.trim();
     if (q.isEmpty) return;
+    // [Luolin] 同词重复提交防重（极端连点）：正在搜同一词时直接返回。
+    if (_searchInFlight == q) return;
+    _searchInFlight = q;
     // 统一收键盘:键盘搜索键 / 历史 / 热搜 / 建议四条入口都汇到这里。
     FocusManager.instance.primaryFocus?.unfocus();
     _suggestDebounce?.cancel();
@@ -271,6 +278,7 @@ class _SearchPageState extends State<SearchPage>
 
     final kugouProvider = context.read<KugouProvider>();
     await kugouProvider.search(_query, type: 'song');
+    if (_searchInFlight == q) _searchInFlight = null; // [Luolin] 允许下次同词重搜
   }
 
   Future<void> _performSearchByType(String query, String type) async {
@@ -638,20 +646,22 @@ class _SearchPageState extends State<SearchPage>
   /// [Luolin] 发起洛林并列搜索。与酷狗**并发**，晚到就追加，不阻塞首屏。
   Future<void> _searchLuolin(String keywords) async {
     if (!mounted) return;
+    _currentLinQuery = keywords; // [Luolin] 标记本次归属词
     setState(() {
       _linSearching = true;
       _linResults = const <Song>[];
     });
     try {
       final list = await LuolinSearchService.instance.searchAll(keywords);
-      if (!mounted) return;
+      // [Luolin] 极端操作：旧词结果晚到时丢弃，防止串入新词结果。
+      if (!mounted || _currentLinQuery != keywords) return;
       setState(() {
         _linResults = list;
         _linSearching = false;
       });
     } catch (e) {
       debugPrint('[LinSearch] 并列搜索异常: $e');
-      if (!mounted) return;
+      if (!mounted || _currentLinQuery != keywords) return; // [Luolin] 旧词异常不覆盖新词
       setState(() {
         _linResults = const <Song>[];
         _linSearching = false;
