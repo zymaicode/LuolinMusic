@@ -125,22 +125,26 @@ class LuolinSourceBootstrap {
     if (delayed) await Future.delayed(const Duration(seconds: 3));
     final svc = LuolinSourceService.instance;
     if (!svc.enabled) return;
-    final targets = <String>[];
+    // [Luolin] 2026-11-29：巡检改为覆盖每个源的全部声明平台（不只kg）。
+    // 健康度不持久化(TRD §6)，冷启动/周期巡检是唯一重建途径；只探kg会让
+    // 音源页平台矩阵/趋势曲线长期空白，与可视化设计不符。
+    final targets = <({String id, String platform})>[];
     for (final id in svc.enabledScripts) {
       final caps = svc.loadedScripts[id];
       if (caps == null) continue;
-      // 只要有一个平台待验证就探它（优先 kg，样本是 kg hash）
-      if (caps.containsKey('kg') && svc.healthOf(id, 'kg').needsRevalidation) {
-        targets.add(id);
+      for (final platform in caps.keys) {
+        if (svc.healthOf(id, platform).needsRevalidation) {
+          targets.add((id: id, platform: platform));
+        }
       }
     }
-    debugPrint('[LinBoot] 巡检待验证源 ${targets.length} 个');
-    // 并发 2
+    debugPrint('[LinBoot] 巡检待验证 源×平台 ${targets.length} 个');
+    // 并发 2，避免 WebView 同时塞太多请求
     for (var i = 0; i < targets.length; i += 2) {
       final batch = targets.skip(i).take(2).toList();
-      await Future.wait(batch.map((id) async {
-        final ok = await svc.probeSource(id, 'kg');
-        debugPrint('[LinBoot] 巡检 $id kg => ${ok ? 'OK' : '失败'}');
+      await Future.wait(batch.map((t) async {
+        final ok = await svc.probeSource(t.id, t.platform);
+        debugPrint('[LinBoot] 巡检 ${t.id}/${t.platform} => ${ok ? 'OK' : '失败'}');
       }));
     }
   }

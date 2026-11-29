@@ -594,36 +594,53 @@ class _LuolinSourcePoolPageState extends State<LuolinSourcePoolPage> {
   }
 
   /// [Luolin] 三大可视化：洛林源健康仪表 + 音源健康度(矩阵+趋势) + 逐歌候选池。
+  /// [Luolin] 三大可视化：洛林源健康仪表 + 音源健康度(矩阵+趋势) + 逐歌候选池。
+  /// 数据源：loadedScripts=声明能力(全部源×平台)，healthSnapshot=已探测结果。
   List<Widget> _buildVisualization(BuildContext context, dynamic svc) {
     final cs = Theme.of(context).colorScheme;
     final health = (svc.healthSnapshot() as List<LinHealthSnapshot>);
     final pool = CandidatePool.instance.snapshot();
-    final withData = health.where((h) => h.totalOk + h.totalFail > 0).toList();
-    final avg = withData.isEmpty ? 0.0
-        : withData.map((h) => h.successRate).reduce((a, b) => a + b) / withData.length;
+    final healthByKey = {for (final h in health) h.scriptId + '|' + h.platform: h};
+    // 声明的全部源×平台（不只探测到的）
+    final declared = svc.loadedScripts as Map<String, Map<String, dynamic>>;
+    // 健康分：只统计已探测的组合，避免未探测/单源失败拉出误导分
+    final probed = health.where((h) => h.totalOk + h.totalFail > 0).toList();
+    final avg = probed.isEmpty ? 0.0
+        : probed.map((h) => h.successRate).reduce((a, b) => a + b) / probed.length;
     final score = avg * 100;
-    final grade = withData.isEmpty ? '● 暂无数据'
+    final grade = probed.isEmpty ? '● 暂无数据'
         : score >= 80 ? '● 运行良好' : score >= 60 ? '● 基本可用' : '● 需关注';
-    final byScript = <String, List<LinHealthSnapshot>>{};
-    for (final h in health) { byScript.putIfAbsent(h.scriptId, () => []).add(h); }
+    final combos = declared.values.fold<int>(0, (n, caps) => n + caps.length);
     return [
       const Padding(padding: EdgeInsets.fromLTRB(16, 4, 16, 0), child: Text('洛林源健康度', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold))),
       Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: LinHealthGauge(score: score, label: '健康分', grade: grade)),
-      Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: LinHealthStats(online: svc.enabledScripts.length, combos: health.length, circuits: health.where((h) => h.isOpen).length, candidates: pool.entryCount)),
+      Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: LinHealthStats(online: svc.enabledScripts.length, combos: combos, circuits: health.where((h) => h.isOpen).length, candidates: pool.entryCount)),
       const Padding(padding: EdgeInsets.fromLTRB(16, 16, 16, 0), child: Text('音源健康度（按源聚合·含趋势）', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold))),
-      if (byScript.isEmpty) const Padding(padding: EdgeInsets.fromLTRB(16, 20, 16, 8), child: Center(child: Text('暂无探测数据，播放洛林歌曲后生成', style: TextStyle(fontSize: 11, color: Colors.grey)))),
-      ...byScript.entries.map((e) => Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 0), child: Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          CircleAvatar(radius: 19, backgroundColor: cs.primaryContainer, child: Text(e.key.replaceFirst('builtin:', '').substring(0, 1).toUpperCase(), style: TextStyle(fontSize: 14, color: cs.onPrimaryContainer))),
-          const SizedBox(width: 10),
-          Expanded(child: Text(e.key.replaceFirst('builtin:', ''), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold))),
-          Text(((e.value.map((h) => h.successRate).reduce((a, b) => a + b) / e.value.length) * 100).round().toString() + '%', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold, color: cs.primary)),
-        ]),
-        const SizedBox(height: 8),
-        LinTrendSparkline(history: e.value.fold<List<double>>(<double>[], (acc, h) => acc.isEmpty ? List<double>.from(h.rateHistory) : acc), color: cs.primary),
-        const SizedBox(height: 6),
-        LinPlatformChips(health: {for (final h in e.value) h.platform: h}),
-      ]))))),
+      if (declared.isEmpty) const Padding(padding: EdgeInsets.fromLTRB(16, 20, 16, 8), child: Center(child: Text('暂无音源，导入后显示健康度', style: TextStyle(fontSize: 11, color: Colors.grey)))),
+      ...declared.entries.map((e) {
+        final scriptHealth = health.where((h) => h.scriptId == e.key).toList();
+        // 该源的趋势：取历史最长的一条（探测多次的源）
+        final trend = scriptHealth.fold<List<double>>(<double>[], (acc, h) => h.rateHistory.length > acc.length ? List<double>.from(h.rateHistory) : acc);
+        final ps = scriptHealth.where((h) => h.totalOk + h.totalFail > 0).toList();
+        final srcRate = ps.isEmpty ? null : ps.map((h) => h.successRate).reduce((a,b)=>a+b) / ps.length;
+        final srcColor = srcRate == null ? cs.onSurfaceVariant : srcRate >= .8 ? Colors.teal.shade700 : srcRate >= .6 ? Colors.amber.shade700 : cs.error;
+        final name = e.key.replaceFirst('builtin:', '').replaceFirst('import:', '');
+        return Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 0), child: Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            CircleAvatar(radius: 19, backgroundColor: cs.primaryContainer, child: Text(name.substring(0, 1).toUpperCase(), style: TextStyle(fontSize: 14, color: cs.onPrimaryContainer))),
+            const SizedBox(width: 10),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(name, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
+              Text(e.value.keys.join(' · '), style: TextStyle(fontSize: 9, color: cs.onSurfaceVariant)),
+            ])),
+            Text(srcRate == null ? '—' : (srcRate * 100).round().toString() + '%', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold, color: srcColor)),
+          ]),
+          const SizedBox(height: 6),
+          LinTrendSparkline(history: trend, color: srcColor),
+          const SizedBox(height: 4),
+          LinPlatformChips(declared: e.value.keys.toList(), health: {for (final h in scriptHealth) h.platform: h}),
+        ]))));
+      }),
       const Padding(padding: EdgeInsets.fromLTRB(16, 16, 16, 0), child: Text('按歌曲划分的候选池', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold))),
       Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 0), child: LinSongCandidatePool(recordings: pool.recordings, candidatesFor: (id) => CandidatePool.instance.candidatesOfRecording(id))),
     ];

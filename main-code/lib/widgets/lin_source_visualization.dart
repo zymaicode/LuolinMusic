@@ -76,59 +76,37 @@ class LinTrendSparkline extends StatelessWidget {
   const LinTrendSparkline({super.key, required this.history, required this.color});
   @override Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    if (history.length < 2) {
-      return SizedBox(height: 44, child: Center(child: Text('趋势采集中…',
-        style: TextStyle(fontSize: 10, color: cs.onSurfaceVariant))));
-    }
-    return SizedBox(height: 44, child: CustomPaint(painter: _SparkPainter(history, color)));
+    if (history.isEmpty) return Padding(padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Center(child: Text('趋势采集中…', style: TextStyle(fontSize: 10, color: cs.onSurfaceVariant))));
+    // 纯 widget 柱状趋势：每根柱=一次成功率，高度=成功率，无需 Canvas（真机渲染稳）
+    return SizedBox(height: 36, child: Row(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
+      ...history.map((v) => Container(width: 14, margin: const EdgeInsets.symmetric(horizontal: 2),
+        height: 4 + v.clamp(0.0, 1.0) * 28,
+        decoration: BoxDecoration(color: color.withValues(alpha: .35 + v * .5), borderRadius: const BorderRadius.vertical(top: Radius.circular(2))))).toList(),
+    ]));
   }
 }
-
-class _SparkPainter extends CustomPainter {
-  final List<double> data; final Color color;
-  _SparkPainter(this.data, this.color);
-  @override void paint(Canvas canvas, Size size) {
-    final pts = <Offset>[];
-    final step = size.width / (data.length - 1);
-    for (var i = 0; i < data.length; i++) {
-      pts.add(Offset(i * step, size.height - 4 - data[i].clamp(0.0, 1.0) * (size.height - 8)));
-    }
-    final line = Paint()..color = color..strokeWidth = 2.4..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round..strokeJoin = StrokeJoin.round;
-    final linePath = Path()..moveTo(pts.first.dx, pts.first.dy);
-    for (final p in pts.skip(1)) { linePath.lineTo(p.dx, p.dy); }
-    canvas.drawPath(linePath, line);
-    // 末端圆点
-    canvas.drawCircle(pts.last, 3, Paint()..color = color);
-    // 面积渐变
-    final areaPath = Path()..moveTo(pts.first.dx, size.height);
-    for (final p in pts) { areaPath.lineTo(p.dx, p.dy); }
-    areaPath..lineTo(pts.last.dx, size.height)..close();
-    canvas.drawPath(areaPath, Paint()..shader = LinearGradient(
-      begin: Alignment.topCenter, end: Alignment.bottomCenter,
-      colors: [color.withValues(alpha: .22), color.withValues(alpha: 0)]).createShader(Rect.fromLTWH(0, 0, size.width, size.height)));
-  }
-  @override bool shouldRepaint(covariant _SparkPainter old) => old.data != data || old.color != color;
-}
-
 /// 平台健康度 chips（源×平台矩阵）。
 class LinPlatformChips extends StatelessWidget {
-  final Map<String, LinHealthSnapshot> health; // platform -> 健康快照
-  const LinPlatformChips({super.key, required this.health});
+  final List<String> declared; // 声明支持的全部平台
+  final Map<String, LinHealthSnapshot> health; // 已探测的 platform -> 健康快照
+  const LinPlatformChips({super.key, required this.declared, required this.health});
   @override Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    if (health.isEmpty) return const SizedBox.shrink();
-    return Wrap(spacing: 5, children: health.entries.map((e) {
-      final h = e.value;
-      final color = h.isOpen ? cs.error : h.successRate >= .8 ? Colors.teal.shade700
+    if (declared.isEmpty) return const SizedBox.shrink();
+    return Row(children: declared.map((platform) {
+      final h = health[platform];
+      final probed = h != null && (h.totalOk + h.totalFail) > 0;
+      final color = !probed ? cs.onSurfaceVariant
+          : h.isOpen ? cs.error : h.successRate >= .8 ? Colors.teal.shade700
           : h.successRate >= .6 ? Colors.amber.shade700 : cs.error;
-      final label = h.isOpen ? '熔断' : (h.successRate * 100).round().toString();
-      return Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      final label = !probed ? '—' : h.isOpen ? '熔断' : (h.successRate * 100).round().toString();
+      return Expanded(child: Container(padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
         decoration: BoxDecoration(color: color.withValues(alpha: .10), borderRadius: BorderRadius.circular(9)),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Text(label, style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: color)),
-          Text(e.key, style: TextStyle(fontSize: 9, color: cs.onSurfaceVariant)),
-        ]));
+          Text(platform, style: TextStyle(fontSize: 9, color: cs.onSurfaceVariant)),
+        ])));
     }).toList());
   }
 }
