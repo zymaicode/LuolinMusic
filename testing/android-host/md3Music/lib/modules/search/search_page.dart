@@ -721,7 +721,45 @@ class _SearchPageState extends State<SearchPage>
     ]);
   }
 
-  /// [Luolin] 洛林源面板：仅歌曲类型有真实结果，其余类型诚实提示。
+  /// [Luolin] 二次加工：从洛林歌曲结果聚合专辑（按 albumId 分组去重）。
+  /// 注意：这是'与搜索词相关的专辑'，不是落雪原生专辑搜索（vendor 无该能力）。
+  List<Map<String, dynamic>> _aggregateLinAlbums() {
+    final groups = <String, Map<String, dynamic>>{};
+    for (final s in _linResults) {
+      final m = s.linMusicInfo;
+      if (m == null) continue;
+      final albumId = (m['albumId'] ?? '').toString();
+      final name = (m['albumName'] ?? s.album).toString().trim();
+      if (name.isEmpty) continue;
+      final key = albumId.isNotEmpty ? 'id:$albumId' : 'name:$name-${s.artist}';
+      final g = groups.putIfAbsent(key, () => {
+        'name': name, 'artist': s.artist, 'cover': s.artworkUri, 'count': 0,
+      });
+      g['count'] = (g['count'] as int) + 1;
+      if ((g['cover'] == null || g['cover'].toString().isEmpty) &&
+          s.artworkUri != null) g['cover'] = s.artworkUri;
+    }
+    return groups.values.toList();
+  }
+
+  /// [Luolin] 二次加工：从洛林歌曲结果聚合歌手（按 singer 分组去重）。
+  List<Map<String, dynamic>> _aggregateLinArtists() {
+    final groups = <String, Map<String, dynamic>>{};
+    for (final s in _linResults) {
+      final name = s.artist.trim();
+      if (name.isEmpty) continue;
+      final g = groups.putIfAbsent(name, () => {
+        'name': name, 'count': 0, 'cover': s.artworkUri,
+      });
+      g['count'] = (g['count'] as int) + 1;
+    }
+    return groups.values.toList();
+  }
+
+  /// [Luolin] 二次加工：歌词页复用洛林歌曲结果（歌词需进播放页查看，
+  /// vendor 的 getLyric 需先有歌曲，无'按歌词文本搜歌'能力）。
+  List<Song> _aggregateLinLyrics() => List<Song>.from(_linResults);
+  /// [Luolin] 洛林源面板：歌曲/歌单用原生搜索；专辑/歌手/歌词为歌曲结果二次加工聚合。
   Widget _buildLinSourcePanel(int typeIndex) {
     final cs = Theme.of(context).colorScheme;
     if (typeIndex == 0) return _buildSongResults();
@@ -744,16 +782,72 @@ class _SearchPageState extends State<SearchPage>
         },
       );
     }
+    // [Luolin] 专辑页：歌曲结果按 albumId 聚合（二次加工，非原生专辑搜索）。
+    if (typeIndex == 1) {
+      final albums = _aggregateLinAlbums();
+      if (albums.isEmpty) return _buildNoResult();
+      return PinchableGridView(
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.sm),
+        childAspectRatio: 0.8, spacing: AppSpacing.md,
+        itemCount: albums.length,
+        itemBuilder: (context, index) {
+          final a = albums[index];
+          return _SearchAlbumCard(
+            name: a['name'].toString().replaceAll(RegExp(r'<[^>]*>'), ''),
+            artist: '${a['count']} 首 · 洛林聚合',
+            artworkUri: a['cover']?.toString(),
+            icon: Icons.album,
+          );
+        },
+      );
+    }
+    // [Luolin] 歌手页：按 singer 聚合。
+    if (typeIndex == 2) {
+      final artists = _aggregateLinArtists();
+      if (artists.isEmpty) return _buildNoResult();
+      return ListView.builder(
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.sm),
+        itemCount: artists.length,
+        itemBuilder: (context, index) {
+          final a = artists[index];
+          return ListTile(
+            leading: CircleAvatar(
+              backgroundColor: cs.surfaceContainerHighest,
+              child: Icon(Icons.person, size: 20, color: cs.onSurfaceVariant),
+            ),
+            title: Text(a['name'].toString(), maxLines: 1, overflow: TextOverflow.ellipsis),
+            subtitle: Text('${a['count']} 首 · 洛林聚合', style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+          );
+        },
+      );
+    }
+    // [Luolin] 歌词页：复用洛林歌曲结果，歌词需进播放页查看。
+    if (typeIndex == 4) {
+      final songs = _aggregateLinLyrics();
+      if (songs.isEmpty) return _buildNoResult();
+      return ListView.builder(
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.sm),
+        itemCount: songs.length,
+        itemBuilder: (context, index) => SongListItem(
+          song: songs[index], showDuration: false,
+          trailingActions: SongTrailingActions.detailAndMv,
+          subtitleOverride: Text('歌词请在播放页查看 · 洛林聚合',
+            maxLines: 1, overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+          onTap: () => context.read<PlayerProvider>().playOnlinePlaylist(songs, index),
+        ),
+      );
+    }
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.lg),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Icon(Icons.travel_explore, size: 40, color: cs.onSurfaceVariant),
           const SizedBox(height: 12),
-          Text('洛林音源暂不支持该类型搜索',
+          Text('洛林源暂无相关内容',
             style: TextStyle(color: cs.onSurfaceVariant, fontSize: 14)),
           const SizedBox(height: 6),
-          Text('当前「歌曲」「歌单」页提供洛林结果',
+          Text('专辑/歌手/歌词为歌曲结果聚合，受搜索词范围限制',
             style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12)),
         ]),
       ),
