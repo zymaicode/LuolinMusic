@@ -54,6 +54,14 @@ class LuolinSourceBootstrap {
     try {
       // [Luolin] T-095 恢复存活等级 + 订阅迁移事件持久化。
       await LinGovernanceDb.instance.loadInto(LinAliveStateMachine.instance);
+      // [Luolin] v3：恢复健康趋势历史（曲线数据跨会话累积）
+      final history = await LinGovernanceDb.instance.loadHealthHistory();
+      for (final e in history.entries) {
+        final parts = e.key.split('|');
+        if (parts.length != 2) continue;
+        final h = LuolinSourceService.instance.healthOf(parts[0], parts[1]);
+        h.rateHistory..clear()..addAll(e.value);
+      }
       LinAliveStateMachine.instance.events.listen((e) {
         unawaited(LinGovernanceDb.instance.saveLevel(e.songId, e.to));
       });
@@ -145,6 +153,9 @@ class LuolinSourceBootstrap {
       await Future.wait(batch.map((t) async {
         final ok = await svc.probeSource(t.id, t.platform);
         debugPrint('[LinBoot] 巡检 ${t.id}/${t.platform} => ${ok ? 'OK' : '失败'}');
+        // [Luolin] v3：持久化该源×平台的趋势历史
+        unawaited(LinGovernanceDb.instance.saveHealthHistory(
+          '${t.id}|${t.platform}', svc.healthOf(t.id, t.platform).rateHistory));
       }));
     }
   }

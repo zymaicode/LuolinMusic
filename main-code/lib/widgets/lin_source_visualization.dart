@@ -69,7 +69,7 @@ class LinHealthStats extends StatelessWidget {
   }
 }
 
-/// ② 趋势曲线（近 N 次成功率 sparkline）。
+/// ② 趋势曲线（近 N 次成功率 sparkline）——一比一还原 HTML 的 SVG 曲线。
 class LinTrendSparkline extends StatelessWidget {
   final List<double> history;
   final Color color;
@@ -78,13 +78,43 @@ class LinTrendSparkline extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     if (history.isEmpty) return Padding(padding: const EdgeInsets.symmetric(vertical: 12),
       child: Center(child: Text('趋势采集中…', style: TextStyle(fontSize: 10, color: cs.onSurfaceVariant))));
-    // 纯 widget 柱状趋势：每根柱=一次成功率，高度=成功率，无需 Canvas（真机渲染稳）
-    return SizedBox(height: 36, child: Row(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
-      ...history.map((v) => Container(width: 14, margin: const EdgeInsets.symmetric(horizontal: 2),
-        height: 4 + v.clamp(0.0, 1.0) * 28,
-        decoration: BoxDecoration(color: color.withValues(alpha: .35 + v * .5), borderRadius: const BorderRadius.vertical(top: Radius.circular(2))))).toList(),
-    ]));
+    // 明确尺寸 + RepaintBoundary 隔离，避免嵌入滚动列表时渲染异常
+    return RepaintBoundary(child: SizedBox(height: 44, width: double.infinity,
+      child: CustomPaint(painter: _SparkPainter(history, color))));
   }
+}
+
+class _SparkPainter extends CustomPainter {
+  final List<double> data;
+  final Color color;
+  _SparkPainter(this.data, this.color);
+  @override void paint(Canvas canvas, Size size) {
+    final pts = <Offset>[];
+    final n = data.length;
+    // 数据点映射到整个宽度；1条数据时画成左→右的水平线（两个端点）
+    final count = n == 1 ? 2 : n;
+    for (var i = 0; i < count; i++) {
+      final v = n == 1 ? data[0] : data[i];
+      final x = count == 1 ? 0.0 : i * size.width / (count - 1);
+      final y = size.height - 4 - v.clamp(0.0, 1.0) * (size.height - 8);
+      pts.add(Offset(x, y));
+    }
+    // 渐变面积填充（HTML: area path + linearGradient opacity .5→0）
+    final area = Path()..moveTo(pts.first.dx, size.height);
+    for (final p in pts) { area.lineTo(p.dx, p.dy); }
+    area..lineTo(pts.last.dx, size.height)..close();
+    canvas.drawPath(area, Paint()..shader = LinearGradient(
+      begin: Alignment.topCenter, end: Alignment.bottomCenter,
+      colors: [color.withValues(alpha: .32), color.withValues(alpha: 0)]).createShader(Rect.fromLTWH(0, 0, size.width, size.height)));
+    // 折线（HTML: path stroke 2.4 round）
+    final line = Path()..moveTo(pts.first.dx, pts.first.dy);
+    for (final p in pts.skip(1)) { line.lineTo(p.dx, p.dy); }
+    canvas.drawPath(line, Paint()..color = color..strokeWidth = 2.4
+      ..style = PaintingStyle.stroke..strokeCap = StrokeCap.round..strokeJoin = StrokeJoin.round);
+    // 末端圆点（HTML: circle r=2.4）
+    canvas.drawCircle(pts.last, 2.8, Paint()..color = color);
+  }
+  @override bool shouldRepaint(covariant _SparkPainter old) => old.data != data || old.color != color;
 }
 /// 平台健康度 chips（源×平台矩阵）。
 class LinPlatformChips extends StatelessWidget {

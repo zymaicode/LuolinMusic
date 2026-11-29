@@ -18,8 +18,8 @@ class LinGovernanceDb {
   LinGovernanceDb._();
   static final LinGovernanceDb instance = LinGovernanceDb._();
 
-  // [Luolin] v2: 加 lin_url_cache 表（洛林URL跨会话持久化）
-  static const _schemaVersion = 2;
+  // [Luolin] v3: 加 health_history 表（趋势曲线历史，观测数据可累积）
+  static const _schemaVersion = 3;
   Database? _db;
   String? _dbPathOverride; // 测试注入
 
@@ -52,6 +52,9 @@ class LinGovernanceDb {
               created_at INTEGER NOT NULL
             )
           ''');
+          // [Luolin] v3：健康趋势历史表
+          await db.execute('CREATE TABLE IF NOT EXISTS health_history ('
+            'hkey TEXT PRIMARY KEY, rates TEXT NOT NULL, updated_at INTEGER NOT NULL)');
         },
         // 单向升级：新版加列在这里；高版本由 onUpgrade 拒绝(见下)。
         onUpgrade: (db, old, now) async {
@@ -61,6 +64,11 @@ class LinGovernanceDb {
             await db.execute('CREATE TABLE IF NOT EXISTS lin_url_cache ('
               'song_id TEXT PRIMARY KEY, url TEXT NOT NULL, '
               'quality TEXT, created_at INTEGER NOT NULL)');
+          }
+          // [Luolin] v2→v3：健康趋势历史表
+          if (old < 3) {
+            await db.execute('CREATE TABLE IF NOT EXISTS health_history ('
+              'hkey TEXT PRIMARY KEY, rates TEXT NOT NULL, updated_at INTEGER NOT NULL)');
           }
         },
       ),
@@ -121,7 +129,36 @@ class LinGovernanceDb {
   }
 
 
-  Future<void> deleteLevel(String songId) async {
+  
+  // ===== [Luolin] 健康趋势历史（v3）=====
+  /// 载入 scriptId|platform -> 成功率历史序列。
+  Future<Map<String, List<double>>> loadHealthHistory() async {
+    final out = <String, List<double>>{};
+    try {
+      final db = await _open();
+      final rows = await db.query('health_history');
+      for (final r in rows) {
+        final rates = (r['rates'] as String).split(',').where((s) => s.isNotEmpty);
+        out[r['hkey'] as String] = rates.map((s) => double.tryParse(s) ?? 0.0).toList();
+      }
+      debugPrint('[LinGov] 载入健康历史 ${out.length} 条');
+    } catch (e) { debugPrint('[LinGov] loadHistory 失败(忽略): $e'); }
+    return out;
+  }
+
+  /// 保存单个 源×平台 的成功率历史（最多12条）。
+  Future<void> saveHealthHistory(String hkey, List<double> rates) async {
+    try {
+      final db = await _open();
+      final trimmed = rates.length > 12 ? rates.sublist(rates.length - 12) : rates;
+      await db.insert('health_history', {
+        'hkey': hkey, 'rates': trimmed.join(','),
+        'updated_at': DateTime.now().millisecondsSinceEpoch,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+    } catch (e) { debugPrint('[LinGov] saveHistory 失败(忽略): $e'); }
+  }
+
+Future<void> deleteLevel(String songId) async {
     try { final db = await _open(); await db.delete('alive_level', where: 'song_id = ?', whereArgs: [songId]); }
     catch (e) { debugPrint('[LinGov] delete 失败(忽略): $e'); }
   }
