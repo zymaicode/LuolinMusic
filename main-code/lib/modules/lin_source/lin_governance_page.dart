@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 
 import '../../data/repositories/candidate_pool.dart';
 import '../../services/lin/luolin_source_service.dart';
+import '../../services/lin/lin_dispatch_scheduler.dart'; // [Luolin] 调度可视化
 
 class LinGovernancePage extends StatefulWidget {
   const LinGovernancePage({super.key});
@@ -66,9 +67,33 @@ class _LinGovernancePageState extends State<LinGovernancePage> {
           ),
           if (pool.recordings.isEmpty) _empty(cs, '候选池为空，搜索洛林歌曲后自动归池'),
           ...pool.recordings.take(20).map((r) => _candidateTile(cs, r)),
+          const SizedBox(height: 8),
+          // [Luolin] 智能调度可视化：最近取链的选源决策（谁被选、分数、原因）。
+          _sectionHeader(cs, Icons.tune, '调度决策',
+              '最近 ${LinDispatchScheduler.instance.history.length} 次取链的选源依据'),
+          ..._buildDispatchHistory(cs),
         ],
       ),
     );
+  }
+
+  /// [Luolin] 调度决策历史：最近取链按智能评分选中的源。
+  List<Widget> _buildDispatchHistory(ColorScheme cs) {
+    final h = LinDispatchScheduler.instance.history;
+    if (h.isEmpty) return [_empty(cs, '暂无调度记录，播放洛林歌曲后生成')];
+    return h.take(10).map((d) {
+      final chosenScore = d.ranked.where((e) => e.$1 == d.chosenId).firstOrNull?.$2 ?? 0;
+      return ListTile(
+        dense: true,
+        leading: CircleAvatar(radius: 16, backgroundColor: cs.primaryContainer,
+          child: Text(d.platform.toUpperCase(), style: TextStyle(fontSize: 10, color: cs.onPrimaryContainer))),
+        title: Text(d.chosenId.replaceFirst('builtin:', '') + ' · ' + chosenScore.toStringAsFixed(0) + '分',
+          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+        subtitle: Text(
+          d.reason + ' · ' + d.ranked.length.toString() + '个候选 · ' + d.at.hour.toString().padLeft(2,'0') + ':' + d.at.minute.toString().padLeft(2,'0'),
+          style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant)),
+      );
+    }).toList();
   }
 
   Widget _sectionHeader(ColorScheme cs, IconData icon, String title, String sub) => Padding(
@@ -168,6 +193,15 @@ class _LinGovernancePageState extends State<LinGovernancePage> {
     var sub = '成功 ' + h.totalOk.toString() + ' / 失败 ' + h.totalFail.toString() + ' / 连败 ' + h.consecutiveFails.toString();
     if (h.isOpen) sub += ' · 熔断中';
     if (h.needsRevalidation) sub += ' · 待验证';
+    // [Luolin] 距上次成功：用户能直观看出源多久没成功（调度新鲜度）。
+    if (h.lastOkAt != null) {
+      final age = DateTime.now().difference(h.lastOkAt!);
+      final ageText = age.inDays > 0 ? age.inDays.toString() + '天'
+          : age.inHours > 0 ? age.inHours.toString() + '小时' : age.inMinutes.toString() + '分';
+      sub += ' · 上次成功 $ageText前';
+    } else {
+      sub += ' · 从未成功';
+    }
     return ListTile(
       dense: true,
       leading: CircleAvatar(radius: 16, backgroundColor: color.withValues(alpha: 0.15),

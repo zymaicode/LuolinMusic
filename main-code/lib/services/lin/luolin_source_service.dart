@@ -21,6 +21,7 @@ import 'package:flutter/foundation.dart';
 import '../kugou_api/kugou_models.dart';
 import '../lin/lin_runtime.dart';
 import 'lin_url_probe.dart';
+import 'lin_dispatch_scheduler.dart'; // [Luolin] 智能调度
 
 /// 取链失败分类（与 TRD §5 失败分类对齐）。
 enum LinFailKind {
@@ -249,9 +250,17 @@ class LuolinSourceService {
     var out = capable.where((e) => e.value.isEmpty || e.value.contains(quality))
         .map((e) => e.key).toList();
     if (out.isEmpty) out = capable.map((e) => e.key).toList();
-    out.sort((a, b) =>
-        healthOf(b, platform).successRate.compareTo(healthOf(a, platform).successRate));
-    return out;
+    // [Luolin] 智能调度：用调度器动态评分替代单纯 successRate 排序，
+    // 综合健康度/新鲜度/失败次数/冷却，并记录决策供治理面板可视化。
+    final candidates = out.map((id) {
+      final h = healthOf(id, platform);
+      return DispatchCandidate(
+        id: id, successRate: h.successRate, consecutiveFails: h.consecutiveFails,
+        lastOkAt: h.lastOkAt, circuitOpen: h.isOpen, totalAttempts: h.totalOk + h.totalFail,
+      );
+    }).toList();
+    final ranked = LinDispatchScheduler.instance.rank(platform, candidates);
+    return ranked.map((e) => e.$1).toList();
   }
 
   /// [Luolin] 按源实际声明的 qualitys，选不高于请求档位的最高质量。
