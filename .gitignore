@@ -18,20 +18,15 @@ build/
 *.mp3
 *.flac
 *.m4a
-# 宿主副本（从 open-source/ 复制而来）—— 精细化纳入规则
-# 默认忽略整个 android-host，再按目录/文件开例外：
-# 我们定制的 Dart 业务代码(lib/) + 音源资产(assets/lin/) + 依赖声明必须入库，
-# build/第三方原生库/生成缓存(.dart_tool)/平台工程目录不入库（可从 open-source 重新生成）。
+# 主代码区 main-code/：源码/资源/构建配置全部入库，只排除生成物
+main-code/**/build/
+main-code/**/.dart_tool/
+main-code/**/target/
+main-code/**/.gradle/
+main-code/build-verify.log
+
+# 旧测试副本已迁至 main-code（保留 HOST-CHANGES.md 说明）
 testing/android-host/*
-!testing/android-host/md3Music
-testing/android-host/md3Music/*
-!testing/android-host/md3Music/lib
-!testing/android-host/md3Music/assets
-testing/android-host/md3Music/assets/*
-!testing/android-host/md3Music/assets/lin
-!testing/android-host/md3Music/pubspec.yaml
-!testing/android-host/md3Music/pubspec.lock
-!testing/android-host/md3Music/analysis_options.yaml
 !testing/android-host/HOST-CHANGES.md
 # 临时截图与 UI dump
 testing/**/*.png
@@ -96,3 +91,8 @@ testing/jank-abc/**/target/
 testing/jank-abc/**/.gradle/
 testing/jank-abc/**/build.log
 testing/jank-abc/**/jniLibs/
+
+# 全局生成物
+**/.dart_tool/
+**/*.dill
+**/*.orig

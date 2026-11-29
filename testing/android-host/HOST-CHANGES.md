@@ -1,6 +1,6 @@
 # Android 宿主改动清单（md3Music）
 
-> 宿主副本在 `testing/android-host/md3Music/`，**不入版本库**（体积大、可从 open-source/ 重建）。
+> 宿主副本在 `main-code/`，**不入版本库**（体积大、可从 open-source/ 重建）。
 > 本文件记录我们对该副本做的**全部改动**，用于重建时复现。
 
 ## 重建步骤
@@ -131,12 +131,12 @@ base-config `cleartextTrafficPermitted=false`（默认禁明文），domain-conf
 
 同步命令：
 ```powershell
-Copy-Item -Force testing/lin-android/assets/lin/*  testing/android-host/md3Music/assets/lin/
-Copy-Item -Force testing/lin-android/lib/lin_runtime.dart  testing/android-host/md3Music/lib/services/lin/
-Copy-Item -Force testing/lin-android/lib/luolin_source_service.dart  testing/android-host/md3Music/lib/services/lin/
-Copy-Item -Force testing/lin-android/lib/luolin_source_pool_page.dart  testing/android-host/md3Music/lib/modules/lin_source/
-Copy-Item -Force testing/lin-android/lib/luolin_source_pool_card.dart  testing/android-host/md3Music/lib/widgets/
-Copy-Item -Force testing/lin-android/lib/lin_selfcheck_page.dart  testing/android-host/md3Music/lib/modules/lin_selfcheck/
+Copy-Item -Force testing/lin-android/assets/lin/*  main-code/assets/lin/
+Copy-Item -Force testing/lin-android/lib/lin_runtime.dart  main-code/lib/services/lin/
+Copy-Item -Force testing/lin-android/lib/luolin_source_service.dart  main-code/lib/services/lin/
+Copy-Item -Force testing/lin-android/lib/luolin_source_pool_page.dart  main-code/lib/modules/lin_source/
+Copy-Item -Force testing/lin-android/lib/luolin_source_pool_card.dart  main-code/lib/widgets/
+Copy-Item -Force testing/lin-android/lib/lin_selfcheck_page.dart  main-code/lib/modules/lin_selfcheck/
 ```
 
 ## Flutter SDK 侧改动（工具链，非项目）
