@@ -284,3 +284,4 @@
   + `--dart-define=LUOLIN_PROXY=http://127.0.0.1:18080`。
 - **路由**：`--dart-define=LUOLIN_ROUTE=/lin_selfcheck` 直进自检页（11 步），`/lin_sources` 直进音源页。
 | 2026-11-29 | **洛林专辑/歌手/歌词二次加工聚合**：从歌曲搜索结果(_linResults)按albumId聚合专辑、按singer聚合歌手、歌词复用歌曲结果,UI标注'洛林聚合'且说明覆盖受搜索词限制。零额外WebView请求。同步Rust载体,两项目0 error+APK装机。 | memory/tasks/20261129-lin-aggregation-search.md |
+| 2026-11-29 | **修复R-1红线漏洞**：洛林歌可经'添加到歌单'写入酷狗云端歌单(收藏路径早已防护但此入口漏了)。showAddToPlaylistDialog入口+addSongToPlaylist写入函数双拦截sourceTag非空歌,toast提示仅支持本地。同步Rust载体,analyze 0 error+APK装机。 | memory/errors/20261129-r1-add-to-cloud-playlist-leak.md |

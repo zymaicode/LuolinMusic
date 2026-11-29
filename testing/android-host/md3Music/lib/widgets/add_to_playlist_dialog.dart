@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:m3e_core/m3e_core.dart';
 
 import '../core/utils/app_toast.dart';
+import '../data/models/song.dart'; // [Luolin] R-1 洛林歌拦截
 import '../services/kugou_api/kugou_api_client.dart';
 import '../services/kugou_api/kugou_models.dart';
 import '../utils/playlist_order_utils.dart';
@@ -21,6 +22,12 @@ Future<void> showAddToPlaylistDialog(
   BuildContext context,
   dynamic song,
 ) async {
+  // [Luolin] 铁律9/R-1：洛林成员永不写入酷狗云端歌单，弹出云歌单列表前就拦截。
+  // 洛林歌曲无合法 fileId，硬塞云歌单会污染用户真实数据（与 toggleFavorite 同策略）。
+  if (song is Song && song.sourceTag != null && song.sourceTag!.isNotEmpty) {
+    showToast('洛林歌曲仅支持收藏到本地，不能加入酷狗云端歌单', long: true);
+    return;
+  }
   final api = KugouApiClient();
   if (!api.isLoggedIn) {
     showToast('请先登录', long: true);
@@ -186,6 +193,11 @@ Future<void> addSongToPlaylist(
   dynamic song,
   Map<String, dynamic> playlist,
 ) async {
+  // [Luolin] R-1 双保险：即使绕过对话框直接调用，洛林歌也绝不写酷狗云端。
+  if (song is Song && song.sourceTag != null && song.sourceTag!.isNotEmpty) {
+    showToast('洛林歌曲不能加入酷狗云端歌单', long: true);
+    return;
+  }
   final api = KugouApiClient();
   final listid =
       playlist['listid']?.toString() ?? playlist['list_id']?.toString() ?? '';
