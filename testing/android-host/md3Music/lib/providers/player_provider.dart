@@ -1481,12 +1481,16 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     _lastListenReportSongId = songId;
 
     if (song == null) return;
-    // 云端播放历史：在线歌曲开新段（无 albumAudioId 的本地文件由 service 内部跳过）
-    // ignore: discarded_futures
-    PlayHistorySyncService.instance.onSongStarted(
-      song: song,
-      playing: _isPlaying,
-    );
+    // [Luolin] 铁律9/R-1：洛林成员不写酷狗云端（播放历史/听歌上报都不写）。
+    final isLinSong = song.sourceTag != null && song.sourceTag!.isNotEmpty;
+    // 云端播放历史：在线歌曲开新段（洛林歌跳过；无 albumAudioId 本地文件由 service 内部跳过）
+    if (!isLinSong) {
+      // ignore: discarded_futures
+      PlayHistorySyncService.instance.onSongStarted(
+        song: song,
+        playing: _isPlaying,
+      );
+    }
     // 听歌统计：本地歌也记录（不区分 isOnline、不要求登录），必须挂在
     // 下方 `if (!song.isOnline) return` 之前，否则本地歌整段丢失。
     // ignore: discarded_futures
@@ -1495,6 +1499,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
       playing: _isPlaying,
     );
     if (!song.isOnline) return;
+    if (isLinSong) return; // [Luolin] R-1：洛林歌不上报酷狗 CSCC 听歌事件
     final mixsongid = song.albumAudioId;
     if (mixsongid == null || mixsongid.isEmpty) return;
     // ignore: discarded_futures
