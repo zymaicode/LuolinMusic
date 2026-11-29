@@ -21,6 +21,6 @@
 
 ## 如何复现（ground truth 来源）
 ```sh
-cd testing/android-host/md3Music/kugou_api_server/rust
+cd main-code/kugou_api_server/rust
 cargo test  # 所有逐字节断言必须 N/N
 ```

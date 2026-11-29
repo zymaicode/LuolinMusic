@@ -933,7 +933,7 @@ md3 的在线歌曲取链集中在 `KugouApiClient().getSongUrlWithFallback(...)
 违反 F-014 纯洛林模式，必须一并按 `sourceTag` 跳过。
 
 ```dart
-// 实际实现（testing/android-host/md3Music/lib/services/lin/luolin_source_service.dart）
+// 实际实现（main-code/lib/services/lin/luolin_source_service.dart）
 // Song.sourceTag: null/'kugou' → 酷狗；'lin:<platform>:<platform>' → 洛林某平台
 class LuolinSourceService {
   /// 洛林源**独立**取链。与酷狗 /song/url 互不兜底、互不覆盖。

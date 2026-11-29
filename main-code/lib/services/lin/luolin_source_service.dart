@@ -280,33 +280,50 @@ class LuolinSourceService {
     if (!enabledScripts.contains(scriptId)) return false;
     final h = healthOf(scriptId, platform);
     if (h.isOpen) return false;
-    // [Luolin] 修复巡检失效：先用该源真实 search 拿一条有效 musicInfo，
-    // 而非固定 hash（固定晴天hash对聚合源已失效，导致探活永远失败）。
+    // [Luolin] 修复治理失效（2026-11-29）：
+    // ① 旧实现探活失败完全不记健康度 → needsRevalidation 永远true、面板数据不变；
+    //    TRD §7.5 明确'探测失败按NET记 recordFail'，本实现对齐。
+    // ② 单样本偶发失败会误熔断可用源 → 改为搜3条逐条试，任一通过即判可用；
+    //    全部失败才记失败（连续3次巡检失败才熔断，与正常取链路口径一致）。
     try {
-      final searchRes = await LinRuntime.instance.search(platform, '晴天', page: 1, limit: 1)
+      final searchRes = await LinRuntime.instance.search(platform, '晴天', page: 1, limit: 3)
           .timeout(const Duration(seconds: 8));
       final sData = searchRes['data'];
       final sList = sData is Map ? (sData['list'] ?? sData['songs']) : null;
-      if (sList is! List || sList.isEmpty || sList.first is! Map) {
-        debugPrint('[LinBoot] 探活 $scriptId/$platform 搜索无结果(该源搜索能力缺失)');
+      if (sList is! List || sList.isEmpty) {
+        h.recordFail();
+        debugPrint('[LinBoot] 探活 $scriptId/$platform 搜索无结果(记失败)');
         return false;
       }
-      final sample = Map<String, dynamic>.from(sList.first as Map);
-      debugPrint('[LinBoot] 探活 $scriptId/$platform 样本keys=${sample.keys.take(8).join(",")} name=${sample["name"] ?? sample["songname"]}');
-      // 用样本自身的 source 分派（结构与分派一致，避免kg/songmid结构错配）
-      final sampleSource = (sample['source'] ?? platform).toString();
-      final res = await LinRuntime.instance.dispatch(scriptId, {
-        'source': sampleSource,
-        'action': 'musicUrl',
-        'info': {'type': '128k', 'musicInfo': sample},
-      }).timeout(const Duration(seconds: 8));
-      final url = _extractUrl(res);
-      if (url == null) { debugPrint('[LinBoot] 探活 $scriptId/$platform 无URL(样本歌曲问题,不计健康度)'); return false; }
-      final probe = await LinUrlProbe.instance.probe(url, timeout: const Duration(seconds: 5));
-      if (probe.ok) { h.recordOk(); }
-      else { debugPrint('[LinBoot] 探活 $scriptId/$platform 探测失败(样本问题,不计健康度): ${probe.verdict.name}'); }
-      return probe.ok;
-    } catch (_) { debugPrint('[LinBoot] 探活 $scriptId/$platform 异常(不计健康度)'); return false; }
+      final samples = sList.whereType<Map>().take(3).toList();
+      for (final raw in samples) {
+        final sample = Map<String, dynamic>.from(raw);
+        final sampleSource = (sample['source'] ?? platform).toString();
+        try {
+          final res = await LinRuntime.instance.dispatch(scriptId, {
+            'source': sampleSource,
+            'action': 'musicUrl',
+            'info': {'type': '128k', 'musicInfo': sample},
+          }).timeout(const Duration(seconds: 8));
+          final url = _extractUrl(res);
+          if (url == null) continue; // 这条样本取不到，试下一条（单条不计失败）
+          final probe = await LinUrlProbe.instance.probe(url, timeout: const Duration(seconds: 5));
+          if (probe.ok) {
+            h.recordOk(); // 任一样本探测通过 → 源可用
+            debugPrint('[LinBoot] 探活 $scriptId/$platform => OK (样本${samples.indexOf(raw)+1})');
+            return true;
+          }
+        } catch (_) { continue; } // 单条异常试下一条
+      }
+      // 所有样本都取不到可播 URL → 源确实有问题，按 NET 记失败（TRD §7.5）
+      h.recordFail();
+      debugPrint('[LinBoot] 探活 $scriptId/$platform => 失败(${samples.length}样本均不可播,记健康度)');
+      return false;
+    } catch (_) {
+      h.recordFail();
+      debugPrint('[LinBoot] 探活 $scriptId/$platform 异常(按NET记健康度)');
+      return false;
+    }
   }
   /// 对 (平台, 歌曲, 音质) 取链。**这是并列的一支，不是补足**。
   ///

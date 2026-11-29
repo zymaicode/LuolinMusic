@@ -9,7 +9,7 @@ path = "src/main.rs"
 
 [dependencies]
 # 现有已迁单元（unit-001）：本地路径引用，零改动
-kugou_server = { path = "../../../android-host/md3Music/kugou_api_server/rust" }
+kugou_server = { path = "../../../../main-code/kugou_api_server/rust" }
 # unit-002 已迁单元：SongMatch 纯函数（kill switch: RUST_ANYTHING_UNIT_SONG_MATCH=original 回退）
 song_match_port = { path = "../units/unit-002-song-match" }
 candidate_pool_port = { path = "../units/unit-004-candidate-pool" }

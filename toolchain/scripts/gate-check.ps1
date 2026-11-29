@@ -3,7 +3,7 @@
 # Requires flutter on PATH or FLUTTER_HOME env var. Any gate failure -> exit 1.
 
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-$app = Join-Path $root 'testing/android-host/md3Music'
+$app = Join-Path $root 'main-code'
 $flutterCmd = Get-Command flutter -ErrorAction SilentlyContinue
 if ($flutterCmd) { $flutter = $flutterCmd.Source }
 elseif ($env:FLUTTER_HOME) { $flutter = Join-Path $env:FLUTTER_HOME 'bin\flutter.bat' }

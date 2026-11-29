@@ -39,7 +39,7 @@
 ## 落地记录（2026-11-17 08:30）
 
 - 已将 **xinglan / xinghai / helloworld** 三个源下载为内置源：
-  `testing/android-host/md3Music/assets/lin/sources/{xinglan,xinghai,helloworld}.js`（同时同步 `testing/lin-android` 镜像）。
+  `main-code/assets/lin/sources/{xinglan,xinghai,helloworld}.js`（同时同步 `testing/lin-android` 镜像）。
 - 移除失效的内置源 `huibq.js`（上游 503），备份于 `testing/test-reports/huibq-removed-20261117.js.bak`。
 - pubspec.yaml 已注册 `assets/lin/sources/`（整目录），无需改动。
 - **真机冷启动验证**：`[LinBoot] 完成：加载 3/3 个源，失败 0`；星澜打印「后端数 QQ:13 网易:9 酷我:11 酷狗:11 咪咕:7 汽水:2」。

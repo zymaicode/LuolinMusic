@@ -42,8 +42,8 @@
 ## 5. Project Partitions（英文路径）
 | 分区 | 目录 | 职责 |
 |---|---|---|
-| 主代码区 | `main-code/` | 仅存放已通过测试的代码 |
-| 测试区 | `testing/` | 未知功能/模块/接口/代码必须先在此验证 |
+| 主代码区 | `main-code/` | **实际主线**：已通过测试的安卓宿主代码（2026-11-29 从 testing/android-host 归位，601 文件 rename 保留历史），可直接构建 APK |
+| 测试区 | `testing/` | 实验/对照子区（Rust迁移、A/B/C、基线对照）；主代码在 main-code/，新实验仍先在此验证 |
 | 工具链区 | `toolchain/` | 构建、脚本、模板 |
 | 开源项目区 | `open-source/` | 第三方开源项目，只读 |
 | 备份区 | `backup/` | `source-history/`（脱敏备份）、`private-sensitive/`（禁推远端） |

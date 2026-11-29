@@ -1,10 +1,10 @@
 # UI 还原载体再生脚本
 
-本目录的 lib/ assets/ android/ test/ third_party/ 从 testing/android-host/md3Music/ 原样复制（UI 100% 还原基线）。
+本目录的 lib/ assets/ android/ test/ third_party/ 从 main-code/ 原样复制（UI 100% 还原基线）。
 为避免重复入库，这些目录不提交。用以下命令再生：
 
 ```powershell
-$src='testing/android-host/md3Music'
+$src='main-code'
 $dst='testing/android-rust-full-migration/flutter-ui-preserved'
 robocopy "$src\lib" "$dst\lib" /E /XD rust
 robocopy "$src\assets" "$dst\assets" /E

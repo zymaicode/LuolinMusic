@@ -31,6 +31,9 @@ class LuolinSourceBootstrap {
   static const _kBuiltinDir = 'assets/lin/sources/';
 
   bool _started = false;
+  // [Luolin] 周期巡检定时器：冷启动只探一次不够——源恢复后健康度长期不更新。
+  Timer? _revalidateTimer;
+  static const _revalidateInterval = Duration(minutes: 15);
   int _loaded = 0;
   final List<String> _errors = <String>[];
 
@@ -95,6 +98,9 @@ class LuolinSourceBootstrap {
       // [Luolin] 巡检闭环（T-081）：冷启动后对「待验证」源做一次样本探活，
       // 延迟 3s 让首屏稳定；并发2、失败只标注不删数据（R-5）。
       unawaited(_revalidate(delayed: true));
+      // [Luolin] 周期巡检（TRD §7.2 P3 空闲限速）：每15分钟探一次待验证源，
+      // 让源恢复/失效能反映到健康度面板，不再只看冷启动那一次。
+      _startPeriodicRevalidate();
     } catch (e) {
       _errors.add('bootstrap: $e');
       debugPrint('[LinBoot] bootstrap 异常: $e');
@@ -105,6 +111,16 @@ class LuolinSourceBootstrap {
   }
 
   /// 巡检探活：对待验证的已启用源逐个跑样本取链（并发2，失败只标注）。
+  /// [Luolin] 启动周期巡检：15分钟一次，复用 _revalidate 的待验证筛选+并发2。
+  void _startPeriodicRevalidate() {
+    _revalidateTimer?.cancel();
+    _revalidateTimer = Timer.periodic(_revalidateInterval, (_) {
+      if (!LuolinSourceService.instance.enabled) return;
+      unawaited(_revalidate());
+    });
+    debugPrint('[LinBoot] 周期巡检已启动：每 ${_revalidateInterval.inMinutes} 分钟');
+  }
+
   Future<void> _revalidate({bool delayed = false}) async {
     if (delayed) await Future.delayed(const Duration(seconds: 3));
     final svc = LuolinSourceService.instance;

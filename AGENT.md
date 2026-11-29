@@ -193,7 +193,7 @@ Select-String -Path 'CLAUDE.md','AGENT.md','PRD.md','TRD.md','ARD.md' -Pattern '
 
 ## 14. 验收门禁（v3 工程加固，2026-11-17 起强制）
 
-> 每次交付必须过以下门禁，任一失败不得宣称完成。命令在 `testing/android-host/md3Music/` 下执行。
+> 每次交付必须过以下门禁，任一失败不得宣称完成。命令在 `main-code/` 下执行。
 
 1. **静态门禁**：`flutter analyze lib/ <改动文件>` 必须 **0 error**（warning 需逐条说明，
    已知故意保留的如 `enabled` 参数须在 ARD §6.2 登记）。

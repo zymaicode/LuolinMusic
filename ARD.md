@@ -285,3 +285,5 @@
 - **路由**：`--dart-define=LUOLIN_ROUTE=/lin_selfcheck` 直进自检页（11 步），`/lin_sources` 直进音源页。
 | 2026-11-29 | **洛林专辑/歌手/歌词二次加工聚合**：从歌曲搜索结果(_linResults)按albumId聚合专辑、按singer聚合歌手、歌词复用歌曲结果,UI标注'洛林聚合'且说明覆盖受搜索词限制。零额外WebView请求。同步Rust载体,两项目0 error+APK装机。 | memory/tasks/20261129-lin-aggregation-search.md |
 | 2026-11-29 | **修复R-1红线漏洞**：洛林歌可经'添加到歌单'写入酷狗云端歌单(收藏路径早已防护但此入口漏了)。showAddToPlaylistDialog入口+addSongToPlaylist写入函数双拦截sourceTag非空歌,toast提示仅支持本地。同步Rust载体,analyze 0 error+APK装机。 | memory/errors/20261129-r1-add-to-cloud-playlist-leak.md |
+| 2026-11-29 | **主线代码归位 main-code**：修正执行偏差——此前所有实际代码在 testing/android-host/md3Music（事实主线），main-code/ 空置。整体迁移到 main-code/：601 文件 git rename 保留历史，android 脚手架/test/third_party/kugou_api_server 同步入库(2873项暂存)，生成物排除。verify pub get+analyze 0 error+APK构建成功。gate-check/TRD/AGENT/Rust子区路径全部同步。常驻规则更新：主项目=main-code/。 | CLAUDE §5 / ARD |
+| 2026-11-29 | **修复音源治理不生效**：真机定位两个断点——①探活失败完全不记健康度(违反TRD §7.5),needsRevalidation永远true面板不变;②巡检只冷启动一次无周期。修复:probeSource多样本策略(3条任一通过即OK,全失败才recordFail)+15分钟周期巡检定时器+3条健康度单测。真机确认周期巡检启动。同步Rust载体。 | memory/errors/20261129-governance-not-effective.md |
