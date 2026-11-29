@@ -73,6 +73,13 @@ class LinSourceHealth {
   DateTime? lastOkAt;
   DateTime? lastFailAt;
   DateTime? openUntil;  // 熔断到期时间；null 表示未熔断
+  // [Luolin] 成功率历史（趋势曲线数据源，最近 N 次，进程内不持久化）。
+  final List<double> rateHistory = <double>[];
+  static const _maxHistory = 12;
+  void _pushHistory() {
+    rateHistory.add(successRate);
+    if (rateHistory.length > _maxHistory) rateHistory.removeAt(0);
+  }
 
   bool get isOpen => openUntil != null && DateTime.now().isBefore(openUntil!);
 
@@ -99,6 +106,7 @@ class LinSourceHealth {
     consecutiveFails = 0;
     lastOkAt = DateTime.now();
     openUntil = null;
+    _pushHistory();
   }
 
   void recordFail({bool countsTowardHealth = true}) {
@@ -106,6 +114,7 @@ class LinSourceHealth {
     totalFail++;
     consecutiveFails++;
     lastFailAt = DateTime.now();
+    _pushHistory();
     if (consecutiveFails >= _threshold) {
       openUntil = DateTime.now().add(_cooldown);
     }
@@ -123,10 +132,11 @@ class LinHealthSnapshot {
   final bool needsRevalidation;
   final double successRate;
   final DateTime? lastOkAt;
+  final List<double> rateHistory; // [Luolin] 趋势曲线数据
   const LinHealthSnapshot({required this.scriptId, required this.platform,
     required this.totalOk, required this.totalFail, required this.consecutiveFails,
     required this.isOpen, required this.needsRevalidation,
-    required this.successRate, required this.lastOkAt});
+    required this.successRate, required this.lastOkAt, required this.rateHistory});
 }
 
 class LuolinSourceService {
@@ -170,6 +180,7 @@ class LuolinSourceService {
         consecutiveFails: h.consecutiveFails, isOpen: h.isOpen,
         needsRevalidation: h.needsRevalidation,
         successRate: h.successRate, lastOkAt: h.lastOkAt,
+    rateHistory: List<double>.from(h.rateHistory),
       ));
     }
     out.sort((a, b) => a.successRate.compareTo(b.successRate)); // 最差在前

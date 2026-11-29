@@ -161,6 +161,14 @@ class CandidatePool {
   int get size => _pool.length;
 
   /// [Luolin] F-027 候选池全量只读快照（按最新加入时间降序）。
+  /// [Luolin] 逐歌候选详情：按 recordingId 返回该歌曲的全部候选副本（含评分/来源）。
+  List<CandidateEntry> candidatesOfRecording(String recordingId) {
+    final list = _pool[recordingId];
+    if (list == null) return const [];
+    final out = List<CandidateEntry>.from(list);
+    out.sort((a, b) => b.score.compareTo(a.score));
+    return out;
+  }
   CandidatePoolSnapshot snapshot() {
     final summaries = <RecordingSummary>[];
     var entryCount = 0;

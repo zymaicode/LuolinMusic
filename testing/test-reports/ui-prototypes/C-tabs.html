@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>方案C · 音源治理（标签页分屏）</title>
+<style>
+:root{--bg:#F7F9FC;--surface:#FFFFFF;--surface2:#EEF2F7;--border:#DFE6EE;--text:#1A1C1E;--text2:#5F6672;--primary:#0061A4;--primary-soft:rgba(0,97,164,.10);--primary2:#3F7FB8;--green:#00796B;--amber:#A86800;--red:#B3261E;--radius:18px}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:system-ui,-apple-system,"Microsoft YaHei UI","PingFang SC",sans-serif;background:linear-gradient(160deg,#EDF2F9,#F7F9FC 60%);color:var(--text);min-height:100vh;display:flex;justify-content:center;padding:24px}
+.phone{width:430px;max-width:100%;background:var(--bg);border:1px solid var(--border);border-radius:36px;overflow:hidden;box-shadow:0 20px 60px rgba(20,40,70,.16);animation:rise .6s cubic-bezier(.2,.8,.2,1)}
+@keyframes rise{from{opacity:0;transform:translateY(30px) scale(.97)}to{opacity:1;transform:none}}
+.statusbar{display:flex;justify-content:space-between;padding:14px 24px 6px;font-size:12px;color:var(--text2)}
+.topbar{display:flex;align-items:center;justify-content:space-between;padding:8px 20px 14px}
+.topbar h1{font-size:22px;font-weight:700}
+.iconbtn{width:38px;height:38px;border-radius:12px;background:var(--surface2);border:1px solid var(--border);color:var(--text);display:grid;place-items:center;cursor:pointer;transition:.2s}
+.iconbtn:hover{background:var(--primary-soft);transform:rotate(30deg)}
+.tabs{display:flex;position:relative;padding:0 16px;border-bottom:1px solid var(--border)}
+.tab{flex:1;text-align:center;padding:12px 0 14px;font-size:13px;color:var(--text2);cursor:pointer;transition:color .25s;position:relative;z-index:1}
+.tab.active{color:var(--text);font-weight:700}
+.slider{position:absolute;bottom:-1px;left:16px;height:3px;width:calc((100% - 32px)/3);background:linear-gradient(90deg,var(--primary),#3F7FB8);border-radius:3px;transition:transform .35s cubic-bezier(.2,.8,.2,1);box-shadow:0 0 12px var(--primary)}
+.panes{position:relative;overflow:hidden}
+.pane{padding:16px;animation:paneIn .4s cubic-bezier(.2,.8,.2,1)}
+@keyframes paneIn{from{opacity:0;transform:translateX(20px)}to{opacity:1;transform:none}}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px}
+.kpi{background:linear-gradient(145deg,var(--surface),var(--surface2));border:1px solid var(--border);border-radius:16px;padding:14px 10px;text-align:center;animation:fadeUp .5s backwards}
+.kpi:nth-child(1){animation-delay:.05s}.kpi:nth-child(2){animation-delay:.12s}.kpi:nth-child(3){animation-delay:.19s}
+@keyframes fadeUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.kpi .num{font-size:24px;font-weight:800}.kpi .lbl{font-size:10px;color:var(--text2);margin-top:4px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:16px;margin-bottom:12px}
+.card h3{font-size:13px;margin-bottom:14px;display:flex;align-items:center;gap:8px}
+.stack{display:flex;height:14px;border-radius:8px;overflow:hidden;background:var(--surface2)}
+.stack i{display:block;height:100%;width:0;transition:width 1.2s cubic-bezier(.2,.8,.2,1)}
+.card.show .stack i{width:var(--w)}
+.stack .a{background:var(--green)}.stack .b{background:var(--primary)}.stack .c{background:var(--amber)}.stack .d{background:var(--red)}
+.legend{display:flex;gap:12px;margin-top:10px;font-size:10px;color:var(--text2);flex-wrap:wrap}
+.legend span{display:flex;align-items:center;gap:4px}.legend i{width:8px;height:8px;border-radius:3px}
+.note{font-size:11px;color:var(--text2);line-height:1.7;margin-top:6px}
+.mini{display:flex;align-items:center;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--border);font-size:12px}
+.mini:last-child{border:none}.mini .sc{color:var(--primary);font-weight:700}
+.hrow{display:flex;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid var(--border)}
+.hrow:last-child{border:none}
+.hrow .ic{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;font-size:11px;font-weight:700;flex-shrink:0}
+.hrow .info{flex:1;min-width:0}.hrow .info b{font-size:12px}.hrow .info .m{font-size:10px;color:var(--text2);margin-top:2px}
+.hbar{height:5px;border-radius:5px;background:var(--surface2);margin-top:5px;overflow:hidden}.hbar i{display:block;height:100%;width:var(--w);border-radius:5px;animation:grow 1.1s cubic-bezier(.2,.8,.2,1)}
+@keyframes grow{from{width:0}}
+.pct{font-size:12px;font-weight:700;min-width:34px;text-align:right}
+.badge{font-size:9px;padding:2px 6px;border-radius:8px;font-weight:700}
+.badge.g{background:rgba(0,121,107,.12);color:var(--green)}.badge.a{background:rgba(168,104,0,.12);color:var(--amber)}.badge.r{background:rgba(179,38,30,.12);color:var(--red)}
+.hint{text-align:center;color:var(--text2);font-size:11px;padding:8px 0 16px}
+</style></head><body>
+<div class="phone">
+ <div class="statusbar"><span>9:41 · 洛林音乐</span><span>●●● ▰</span></div>
+ <div class="topbar"><h1>音源治理</h1><button class="iconbtn">↻</button></div>
+ <div class="tabs" id="tabs">
+  <div class="tab active" data-i="0">总览</div><div class="tab" data-i="1">源健康</div><div class="tab" data-i="2">调度·候选</div>
+  <div class="slider" id="slider"></div>
+ </div>
+ <div class="panes">
+  <!-- 总览 -->
+  <div class="pane" id="pane0">
+   <div class="kpis">
+    <div class="kpi"><div class="num" style="color:var(--green)">4</div><div class="lbl">可用源</div></div>
+    <div class="kpi"><div class="num" style="color:var(--primary)">78%</div><div class="lbl">平均健康</div></div>
+    <div class="kpi"><div class="num" style="color:var(--amber)">1</div><div class="lbl">熔断源</div></div>
+   </div>
+   <div class="card show">
+    <h3>◈ 保活状态分布</h3>
+    <div class="legend"><span><i style="background:var(--green)"></i>A 稳定 12</span><span><i style="background:var(--primary)"></i>B 可播 8</span><span><i style="background:var(--amber)"></i>C 待确认 3</span><span><i style="background:var(--red)"></i>D 弱候选 1</span></div>
+    <div class="stack" style="margin-top:12px"><i class="a" style="--w:48%"></i><i class="b" style="--w:32%"></i><i class="c" style="--w:12%"></i><i class="d" style="--w:8%"></i></div>
+    <div class="note">共 24 首已评估成员。A/B 级可直接播放，C/D 级由候选池兜底。</div>
+   </div>
+   <div class="card">
+    <h3>⌁ 最近调度</h3>
+    <div class="mini"><span>晴天 → fish/tx</span><span class="sc">92分 ✓</span></div>
+    <div class="mini"><span>晴天 → 星海/wy</span><span class="sc">88分 ✓</span></div>
+    <div class="mini"><span>起风了 → fish/kg</span><span class="sc">67分 △</span></div>
+    <div class="mini"><span>晴天 → 星海/kg</span><span class="sc" style="color:var(--red)">0分 ✕</span></div>
+   </div>
+  </div>
+  <!-- 源健康 -->
+  <div class="pane" id="pane1" style="display:none">
+   <div class="card">
+    <h3>✚ 源×平台健康度</h3>
+    <div class="hrow"><div class="ic" style="background:rgba(0,121,107,.12);color:var(--green)">✓</div><div class="info"><b>fish · tx</b><div class="m">41✓/3✕ · 5分前</div><div class="hbar"><i style="--w:93%;background:var(--green)"></i></div></div><span class="pct" style="color:var(--green)">93%</span></div>
+    <div class="hrow"><div class="ic" style="background:rgba(0,121,107,.12);color:var(--green)">✓</div><div class="info"><b>星海 · wy</b><div class="m">28✓/4✕ · 22分前</div><div class="hbar"><i style="--w:88%;background:var(--green)"></i></div></div><span class="pct" style="color:var(--green)">88%</span></div>
+    <div class="hrow"><div class="ic" style="background:rgba(168,104,0,.12);color:var(--amber)">!</div><div class="info"><b>fish · kg</b><div class="m">12✓/6✕ · 3小时前</div><div class="hbar"><i style="--w:67%;background:var(--amber)"></i></div></div><span class="pct" style="color:var(--amber)">67%</span></div>
+    <div class="hrow"><div class="ic" style="background:rgba(179,38,30,.12);color:var(--red)">✕</div><div class="info"><b>星海 · kg</b><div class="m">4✓/9✕ · 2天前</div><div class="hbar"><i style="--w:31%;background:var(--red)"></i></div></div><span class="pct" style="color:var(--red)">31%</span></div>
+   </div>
+  </div>
+  <!-- 调度候选 -->
+  <div class="pane" id="pane2" style="display:none">
+   <div class="card">
+    <h3>⌁ 调度决策历史</h3>
+    <div class="mini"><span>晴天 → fish/tx</span><span class="sc">92分</span></div>
+    <div class="mini"><span>晴天 → 星海/wy</span><span class="sc">88分</span></div>
+    <div class="mini"><span>起风了 → fish/kg</span><span class="sc">67分</span></div>
+    <div class="mini"><span>晴天 → 星海/kg</span><span class="sc" style="color:var(--red)">0分</span></div>
+   </div>
+   <div class="card">
+    <h3>⬡ 候选池（12组同曲 · 28副本）</h3>
+    <div class="hrow"><div class="ic" style="background:var(--primary-soft);color:var(--primary)">3</div><div class="info"><b>晴天 · 周杰伦</b><div class="m">kg / tx / wy 三副本</div></div><span class="badge g">强候选</span></div>
+    <div class="hrow"><div class="ic" style="background:var(--primary-soft);color:var(--primary)">2</div><div class="info"><b>起风了 · 买辣椒</b><div class="m">kg / tx 两副本</div></div><span class="badge a">待确认</span></div>
+    <div class="hrow"><div class="ic" style="background:var(--primary-soft);color:var(--primary)">2</div><div class="info"><b>晴天 · 温柔女声</b><div class="m">tx / wy 两副本</div></div><span class="badge g">强候选</span></div>
+   </div>
+  </div>
+ </div>
+ <div class="hint">方案 C · 标签页分屏</div>
+</div>
+<script>
+var tabs=document.querySelectorAll('.tab'),slider=document.getElementById('slider');
+tabs.forEach(function(t){t.addEventListener('click',function(){
+  tabs.forEach(function(x){x.classList.remove('active')});t.classList.add('active');
+  var i=+t.dataset.i;slider.style.transform='translateX('+(i*100)+'%)';
+  for(var k=0;k<3;k++){var p=document.getElementById('pane'+k);if(p){p.style.display=k===i?'':'none';if(k===i){p.style.animation='none';p.offsetHeight;p.style.animation='paneIn .4s cubic-bezier(.2,.8,.2,1)'}}
+  }
+})});
+setTimeout(function(){document.querySelectorAll('.card.show').forEach(function(c){c.classList.add('show')})},100);
+</script></body></html>

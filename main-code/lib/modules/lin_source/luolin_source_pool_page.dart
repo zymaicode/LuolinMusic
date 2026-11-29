@@ -14,6 +14,8 @@ import '../../core/utils/app_text_context_menu.dart';
 import '../../services/lin/luolin_source_service.dart';
 import '../../services/lin/lin_source_updater.dart'; // [Luolin] 内置源在线更新
 import '../../widgets/scroll_aware_app_bar.dart';
+import '../../widgets/lin_source_visualization.dart'; // [Luolin] 音源页可视化组件
+import '../../data/repositories/candidate_pool.dart'; // [Luolin] 逐歌候选池
 import '../settings/settings_group_heading.dart';
 
 /// 洛林音源池（F-026 / 决策 R35）。
@@ -23,8 +25,8 @@ import '../settings/settings_group_heading.dart';
 ///
 /// 功能对齐 R16② 全量：源列表 / 启停 / 排序 / 健康度 / 导入（URL + 文件）/ 更新 / 信任分级 / 删除。
 ///
-/// UI 完全复用 md3 组件（SettingsGroupHeading / SwitchListTile / ListTile / AppSpacing / Gap /
-/// ContentWidth），不引入任何自定义视觉元素。
+/// UI 以可视化面板为主（2026-11-29）：洛林源健康仪表 + 音源健康度矩阵/趋势 + 逐歌候选池，
+/// 下方保留原有设置项（启停/排序/导入/删除）。可视化组件见 lin_source_visualization.dart。
 class LuolinSourcePoolPage extends StatefulWidget {
   const LuolinSourcePoolPage({super.key});
 
@@ -514,6 +516,9 @@ class _LuolinSourcePoolPageState extends State<LuolinSourcePoolPage> {
                 : ListView(
                     padding: const EdgeInsets.only(bottom: AppSpacing.xxl),
                     children: [
+                      // [Luolin] 三大可视化（融合版设计 2026-11-29）
+                      ..._buildVisualization(context, svc),
+                      const SizedBox(height: 8),
                       SettingsGroupHeading('洛林源', first: true),
                       SwitchListTile(
                         title: const Text('启用洛林源'),
@@ -586,6 +591,42 @@ class _LuolinSourcePoolPageState extends State<LuolinSourcePoolPage> {
                   ),
       ),
     );
+  }
+
+  /// [Luolin] 三大可视化：洛林源健康仪表 + 音源健康度(矩阵+趋势) + 逐歌候选池。
+  List<Widget> _buildVisualization(BuildContext context, dynamic svc) {
+    final cs = Theme.of(context).colorScheme;
+    final health = (svc.healthSnapshot() as List<LinHealthSnapshot>);
+    final pool = CandidatePool.instance.snapshot();
+    final withData = health.where((h) => h.totalOk + h.totalFail > 0).toList();
+    final avg = withData.isEmpty ? 0.0
+        : withData.map((h) => h.successRate).reduce((a, b) => a + b) / withData.length;
+    final score = avg * 100;
+    final grade = withData.isEmpty ? '● 暂无数据'
+        : score >= 80 ? '● 运行良好' : score >= 60 ? '● 基本可用' : '● 需关注';
+    final byScript = <String, List<LinHealthSnapshot>>{};
+    for (final h in health) { byScript.putIfAbsent(h.scriptId, () => []).add(h); }
+    return [
+      const Padding(padding: EdgeInsets.fromLTRB(16, 4, 16, 0), child: Text('洛林源健康度', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold))),
+      Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: LinHealthGauge(score: score, label: '健康分', grade: grade)),
+      Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: LinHealthStats(online: svc.enabledScripts.length, combos: health.length, circuits: health.where((h) => h.isOpen).length, candidates: pool.entryCount)),
+      const Padding(padding: EdgeInsets.fromLTRB(16, 16, 16, 0), child: Text('音源健康度（按源聚合·含趋势）', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold))),
+      if (byScript.isEmpty) const Padding(padding: EdgeInsets.fromLTRB(16, 20, 16, 8), child: Center(child: Text('暂无探测数据，播放洛林歌曲后生成', style: TextStyle(fontSize: 11, color: Colors.grey)))),
+      ...byScript.entries.map((e) => Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 0), child: Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          CircleAvatar(radius: 19, backgroundColor: cs.primaryContainer, child: Text(e.key.replaceFirst('builtin:', '').substring(0, 1).toUpperCase(), style: TextStyle(fontSize: 14, color: cs.onPrimaryContainer))),
+          const SizedBox(width: 10),
+          Expanded(child: Text(e.key.replaceFirst('builtin:', ''), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold))),
+          Text(((e.value.map((h) => h.successRate).reduce((a, b) => a + b) / e.value.length) * 100).round().toString() + '%', style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold, color: cs.primary)),
+        ]),
+        const SizedBox(height: 8),
+        LinTrendSparkline(history: e.value.fold<List<double>>(<double>[], (acc, h) => acc.isEmpty ? List<double>.from(h.rateHistory) : acc), color: cs.primary),
+        const SizedBox(height: 6),
+        LinPlatformChips(health: {for (final h in e.value) h.platform: h}),
+      ]))))),
+      const Padding(padding: EdgeInsets.fromLTRB(16, 16, 16, 0), child: Text('按歌曲划分的候选池', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold))),
+      Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 0), child: LinSongCandidatePool(recordings: pool.recordings, candidatesFor: (id) => CandidatePool.instance.candidatesOfRecording(id))),
+    ];
   }
 
   List<Widget> _buildGroup(LinTrust trust, ThemeData theme, ColorScheme colors) {
