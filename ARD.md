@@ -292,3 +292,4 @@
 | 2026-11-29 | **洛林音源页可视化真机对齐**：用户质问'和HTML一样吗'后自查真机,发现平台矩阵只有kg/趋势空白/芯片溢出/健康分被拉低。修正:平台矩阵用声明能力(5平台含未探测'—')、巡检覆盖全部10源×平台、CustomPainter改纯widget柱状趋势、芯片Row防溢出。真机截图确认布局正常+数据填充。教训记入memory。 | memory/lessons/20261129-html-prototype-vs-flutter-reality.md |
 | 2026-11-29 | **HTML设计一比一还原+趋势历史持久化**：YG要求一比一还原否则HTML白设计。恢复CustomPainter真曲线(渐变面积+折线+圆点,RepaintBoundary隔离)、平台矩阵填满5平台、新增治理库v3 health_history表持久化趋势历史(真机验证重启载入10条)、巡检覆盖全10源×平台。TRD §7.5补充历史持久化区分。两项目0error+门禁全绿+同步Rust。 | memory/tasks/20261129-html-1to1-restoration.md |
 | 2026-11-30 | **顶部健康板块精修**：YG反馈粗糙。CustomPainter 270°渐变弧环替代小进度圈、hasData中性空态(不再红色焦虑)、统计条改圆角容器+柔和分隔线、渐变卡片背景。真机截图确认精致,两项目0error+门禁全绿+同步Rust。 | memory/tasks/20261130-top-health-panel-polish.md |
+| 2026-11-30 | **洛林音源页一键探测按钮**：标题右侧雷达按钮,点击探测所有源×平台(复用probeSource更新健康度)+本地URL缓存表(Range探测存活),带进度回调+完成snackbar汇总。DB加getAllCachedUrls。R-5只读不删。两项目0error+门禁全绿+同步Rust。 | memory/tasks/20261130-probe-all-button.md |

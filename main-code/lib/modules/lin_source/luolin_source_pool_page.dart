@@ -15,6 +15,7 @@ import '../../services/lin/luolin_source_service.dart';
 import '../../services/lin/lin_source_updater.dart'; // [Luolin] 内置源在线更新
 import '../../widgets/scroll_aware_app_bar.dart';
 import '../../widgets/lin_source_visualization.dart'; // [Luolin] 音源页可视化组件
+import '../../services/lin/lin_probe_all_service.dart'; // [Luolin] 一键探测
 import '../../data/repositories/candidate_pool.dart'; // [Luolin] 逐歌候选池
 import '../settings/settings_group_heading.dart';
 
@@ -85,6 +86,9 @@ class _LuolinSourcePoolPageState extends State<LuolinSourcePoolPage> {
   bool _loading = true;
   bool _busy = false;
   String? _pageError;
+  // [Luolin] 一键探测状态
+  bool _probingAll = false;
+  String _probePhase = '';
 
   static const _kOrder = 'luolin_source_order';
   static const _kDisabled = 'luolin_source_disabled';
@@ -596,6 +600,23 @@ class _LuolinSourcePoolPageState extends State<LuolinSourcePoolPage> {
   /// [Luolin] 三大可视化：洛林源健康仪表 + 音源健康度(矩阵+趋势) + 逐歌候选池。
   /// [Luolin] 三大可视化：洛林源健康仪表 + 音源健康度(矩阵+趋势) + 逐歌候选池。
   /// 数据源：loadedScripts=声明能力(全部源×平台)，healthSnapshot=已探测结果。
+  /// [Luolin] 一键探测：所有源×平台 + 本地缓存URL，带进度反馈。
+  Future<void> _runProbeAll() async {
+    if (_probingAll) return;
+    setState(() { _probingAll = true; _probePhase = '准备中'; });
+    final r = await LinProbeAllService.instance.probeAll(
+      onProgress: (phase, done, total) {
+        if (mounted) setState(() => _probePhase = '$phase $done/$total');
+      },
+    );
+    if (!mounted) return;
+    setState(() { _probingAll = false; _probePhase = ''; });
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
+      '探测完成：源 ${r.sourceOk}/${r.sourceTotal} · 缓存 ${r.cacheOk}/${r.cacheTotal} 可用',
+    )));
+    if (mounted) setState(() {}); // 刷新可视化数据
+  }
+
   List<Widget> _buildVisualization(BuildContext context, dynamic svc) {
     final cs = Theme.of(context).colorScheme;
     final health = (svc.healthSnapshot() as List<LinHealthSnapshot>);
@@ -612,7 +633,22 @@ class _LuolinSourcePoolPageState extends State<LuolinSourcePoolPage> {
         : score >= 80 ? '● 运行良好' : score >= 60 ? '● 基本可用' : '● 需关注';
     final combos = declared.values.fold<int>(0, (n, caps) => n + caps.length);
     return [
-      const Padding(padding: EdgeInsets.fromLTRB(16, 4, 16, 0), child: Text('洛林源健康度', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold))),
+      Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 0), child: Row(children: [
+        const Text('洛林源健康度', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
+        const Spacer(),
+        if (_probingAll)
+          Padding(padding: const EdgeInsets.only(right: 6),
+            child: Text(_probePhase, style: TextStyle(fontSize: 10, color: cs.primary))),
+        SizedBox(
+          width: 32, height: 32,
+          child: IconButton(
+            padding: EdgeInsets.zero,
+            tooltip: '一键探测所有源与缓存',
+            icon: Icon(_probingAll ? Icons.hourglass_top : Icons.radar_outlined, size: 18, color: cs.primary),
+            onPressed: _probingAll ? null : _runProbeAll,
+          ),
+        ),
+      ])),
       Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: LinHealthGauge(score: score, label: '健康分', grade: grade, hasData: probed.isNotEmpty)),
       Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: LinHealthStats(online: svc.enabledScripts.length, combos: combos, circuits: health.where((h) => h.isOpen).length, candidates: pool.entryCount, hasData: probed.isNotEmpty)),
       const Padding(padding: EdgeInsets.fromLTRB(16, 16, 16, 0), child: Text('音源健康度（按源聚合·含趋势）', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold))),

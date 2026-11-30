@@ -118,6 +118,14 @@ class LinGovernanceDb {
     } catch (e) { debugPrint('[LinGov] getUrl 失败(忽略): $e'); return null; }
   }
 
+  /// [Luolin] 读全部 URL 缓存（一键探测的本地样本池）。
+  Future<List<Map<String, dynamic>>> getAllCachedUrls() async {
+    try {
+      final db = await _open();
+      final rows = await db.query('lin_url_cache');
+      return rows;
+    } catch (e) { debugPrint('[LinGov] getAllUrls 失败(忽略): $e'); return const []; }
+  }
   Future<void> saveUrl(String songId, String url, String? quality) async {
     try {
       final db = await _open();
