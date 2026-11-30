@@ -613,8 +613,8 @@ class _LuolinSourcePoolPageState extends State<LuolinSourcePoolPage> {
     final combos = declared.values.fold<int>(0, (n, caps) => n + caps.length);
     return [
       const Padding(padding: EdgeInsets.fromLTRB(16, 4, 16, 0), child: Text('洛林源健康度', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold))),
-      Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: LinHealthGauge(score: score, label: '健康分', grade: grade)),
-      Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: LinHealthStats(online: svc.enabledScripts.length, combos: combos, circuits: health.where((h) => h.isOpen).length, candidates: pool.entryCount)),
+      Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8), child: LinHealthGauge(score: score, label: '健康分', grade: grade, hasData: probed.isNotEmpty)),
+      Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: LinHealthStats(online: svc.enabledScripts.length, combos: combos, circuits: health.where((h) => h.isOpen).length, candidates: pool.entryCount, hasData: probed.isNotEmpty)),
       const Padding(padding: EdgeInsets.fromLTRB(16, 16, 16, 0), child: Text('音源健康度（按源聚合·含趋势）', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold))),
       if (declared.isEmpty) const Padding(padding: EdgeInsets.fromLTRB(16, 20, 16, 8), child: Center(child: Text('暂无音源，导入后显示健康度', style: TextStyle(fontSize: 11, color: Colors.grey)))),
       ...declared.entries.map((e) {

@@ -8,40 +8,46 @@ import '../data/models/song.dart';
 import '../data/repositories/candidate_pool.dart';
 import '../services/lin/luolin_source_service.dart';
 
-/// ① 洛林源健康总分环形仪表。
+/// ① 洛林源健康总分环形仪表（渐变环+圆头+柔和空态）。
 class LinHealthGauge extends StatelessWidget {
   final double score; // 0~100
   final String label;
   final String grade;
-  const LinHealthGauge({super.key, required this.score, required this.label, required this.grade});
+  final bool hasData; // 无数据时用中性色，不制造焦虑
+  const LinHealthGauge({super.key, required this.score, required this.label, required this.grade, this.hasData = true});
 
   @override Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final color = score >= 80 ? cs.primary : score >= 60 ? Colors.amber.shade700 : cs.error;
+    final color = !hasData ? cs.primary
+        : score >= 80 ? Colors.teal.shade700 : score >= 60 ? Colors.amber.shade700 : cs.error;
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        gradient: LinearGradient(colors: [cs.surface, cs.surfaceContainerHighest.withValues(alpha: .35)]),
+        gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
+          colors: [cs.surface, cs.surfaceContainerHighest.withValues(alpha: .30)]),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: cs.outlineVariant.withValues(alpha: .5)),
+        border: Border.all(color: cs.outlineVariant.withValues(alpha: .45)),
       ),
       child: Row(children: [
-        SizedBox(width: 96, height: 96, child: Stack(alignment: Alignment.center, children: [
-          CircularProgressIndicator(value: score / 100, strokeWidth: 9,
-            backgroundColor: cs.surfaceContainerHighest, color: color),
+        SizedBox(width: 100, height: 100, child: Stack(alignment: Alignment.center, children: [
+          CustomPaint(painter: _GaugePainter(hasData ? score / 100 : 0, color, cs.surfaceContainerHighest)),
           Column(mainAxisSize: MainAxisSize.min, children: [
-            Text(score.round().toString(), style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: color)),
-            Text(label, style: TextStyle(fontSize: 9, color: cs.onSurfaceVariant)),
+            Text(hasData ? score.round().toString() : '—',
+              style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold, color: color)),
+            Text(label, style: TextStyle(fontSize: 10, color: cs.onSurfaceVariant)),
           ]),
         ])),
-        const SizedBox(width: 16),
+        const SizedBox(width: 18),
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Container(padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-            decoration: BoxDecoration(color: color.withValues(alpha: .14), borderRadius: BorderRadius.circular(9)),
+          Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(color: color.withValues(alpha: .13), borderRadius: BorderRadius.circular(9)),
             child: Text(grade, style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: color))),
-          const SizedBox(height: 6),
-          const Text('洛林源状态', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 4),
+          const SizedBox(height: 8),
+          const Text('洛林源状态', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 5),
+          Text(hasData ? '2 源在线 · 10 个源×平台' : '等待首次探测数据',
+            style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant)),
+          const SizedBox(height: 3),
           Text('调度器每 15 分钟自动巡检', style: TextStyle(fontSize: 10, color: cs.onSurfaceVariant)),
         ])),
       ]),
@@ -49,26 +55,56 @@ class LinHealthGauge extends StatelessWidget {
   }
 }
 
-/// 统计条（在线源/源×平台/熔断/候选）。
+/// 渐变环形仪表 painter（圆头 + 270° 弧 + 背景轨）。
+class _GaugePainter extends CustomPainter {
+  final double value; final Color color; final Color track;
+  _GaugePainter(this.value, this.color, this.track);
+  @override void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final start = 135.0, sweep = 270.0; // 底部开口的环
+    final bg = Paint()..color = track..style = PaintingStyle.stroke..strokeWidth = 9..strokeCap = StrokeCap.round;
+    canvas.drawArc(rect.deflate(6), math.pi * start / 180, math.pi * sweep / 180, false, bg);
+    if (value > 0) {
+      final fg = Paint()
+        ..shader = SweepGradient(startAngle: math.pi * start / 180,
+          colors: [color.withValues(alpha: .55), color]).createShader(rect)
+        ..style = PaintingStyle.stroke..strokeWidth = 9..strokeCap = StrokeCap.round;
+      canvas.drawArc(rect.deflate(6), math.pi * start / 180,
+        math.pi * sweep / 180 * value.clamp(0.0, 1.0), false, fg);
+    }
+  }
+  @override bool shouldRepaint(covariant _GaugePainter old) => old.value != value || old.color != color;
+}
 class LinHealthStats extends StatelessWidget {
   final int online, combos, circuits, candidates;
-  const LinHealthStats({super.key, required this.online, required this.combos, required this.circuits, required this.candidates});
+  final bool hasData;
+  const LinHealthStats({super.key, required this.online, required this.combos,
+    required this.circuits, required this.candidates, this.hasData = true});
   @override Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    Widget cell(String n, String l, Color c) => Expanded(child: Container(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      decoration: BoxDecoration(color: cs.surface, border: Border.all(color: cs.outlineVariant.withValues(alpha: .4))),
-      child: Column(children: [Text(n, style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: c)),
-        const SizedBox(height: 3), Text(l, style: TextStyle(fontSize: 9, color: cs.onSurfaceVariant))])));
-    return Row(children: [
-      cell(online.toString(), '在线源', cs.primary),
-      cell(combos.toString(), '源×平台', Colors.teal.shade700),
-      cell(circuits.toString(), '熔断', cs.error),
-      cell(candidates.toString(), '候选副本', Colors.amber.shade700),
-    ]);
+    Widget cell(String n, String l, Color c, {bool last = false}) => Expanded(child: Container(
+      padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 2),
+      decoration: BoxDecoration(
+        border: last ? null : Border(right: BorderSide(color: cs.outlineVariant.withValues(alpha: .35))),
+      ),
+      child: Column(children: [
+        Text(n, style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: c)),
+        const SizedBox(height: 4),
+        Text(l, style: TextStyle(fontSize: 10, color: cs.onSurfaceVariant)),
+      ])));
+    final neutral = cs.onSurfaceVariant;
+    return Container(
+      decoration: BoxDecoration(color: cs.surface, borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: cs.outlineVariant.withValues(alpha: .45))),
+      child: ClipRRect(borderRadius: BorderRadius.circular(16), child: Row(children: [
+        cell(online.toString(), '在线源', cs.primary),
+        cell(combos.toString(), '源×平台', hasData ? Colors.teal.shade700 : neutral),
+        cell(circuits.toString(), '熔断', circuits > 0 ? cs.error : neutral),
+        cell(candidates.toString(), '候选副本', candidates > 0 ? Colors.amber.shade700 : neutral, last: true),
+      ])),
+    );
   }
 }
-
 /// ② 趋势曲线（近 N 次成功率 sparkline）——一比一还原 HTML 的 SVG 曲线。
 class LinTrendSparkline extends StatelessWidget {
   final List<double> history;
