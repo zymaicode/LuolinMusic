@@ -266,16 +266,16 @@
 
 ### P1 短期（v0.2.0 收尾 / 治理层深化）
 4. ~~T-081 社区源巡检闭环~~ ✅ 已完成(T-091)；剩余：用户导入引导 UI。
-5. ~~T-011 治理层候选池~~ ✅ 已完成(T-011/T-094 内存版)；剩余：SQLite 持久化(T-058)。
-6. **T-012 保活状态机**（A/B/C/D 迁移与冷却，TRD 待补细）—— 治理层核心未做。
+5. ~~T-011 治理层候选池~~ ✅ 已完成(T-011/T-094 内存版)。**候选池无需 SQLite 持久化**：TRD §6/§281 明确「候选池可重建、不入库」，属设计决定非欠账（原「剩余：SQLite 持久化(T-058)」为误标，T-058 实为「SQLite 单写者 + 歌单 revision CAS + 导入串行」）。
+6. ~~T-012 保活状态机~~ ✅ **已完成（2026-11-17，见任务板 T-012 与变更日志）**：`lin_alive_state_machine.dart:42` C级10min冷却、`:57-84` A/B/C/D 迁移、`:100` 持久化恢复；`lin_alive_state_machine_test.dart` 通过。原「治理层核心未做」为过时表述，已修正。
 7. **T-052 "我喜欢"系统歌单**（混合成员 + 云端收藏分离，PRD §4.11）。
 8. **T-037 账号模型与数据归属**（owner_account / outbox 按账号隔离）。
 9. T-038 灰化原因标签 + 多次点击引导（F-009）；T-048 队列恢复重验；T-057 音频层兼容。
 
 ### P2 中期
-7. T-009/T-014 Windows 端（EchoMusic）—— 用户此前倾向先做安卓，Windows 排在后面。
-8. T-013/T-015 混合歌单 + outbox。
-9. T-012 保活状态机（TRD 待补细）。
+10. T-009/T-014 Windows 端（EchoMusic）—— 用户此前倾向先做安卓，Windows 排在后面。
+11. T-013/T-015 混合歌单 + outbox。
+12. ~~T-012 保活状态机~~ → ✅ 已在 P1 完成，本条为重复项，删除待办语义。
 
 ### 会话交接提示
 - **构建命令**见 `toolchain/scripts/build-android.ps1`；关键环境变量：`ANDROID_HOME=<ANDROID_HOME>`、
@@ -293,3 +293,6 @@
 | 2026-11-29 | **HTML设计一比一还原+趋势历史持久化**：YG要求一比一还原否则HTML白设计。恢复CustomPainter真曲线(渐变面积+折线+圆点,RepaintBoundary隔离)、平台矩阵填满5平台、新增治理库v3 health_history表持久化趋势历史(真机验证重启载入10条)、巡检覆盖全10源×平台。TRD §7.5补充历史持久化区分。两项目0error+门禁全绿+同步Rust。 | memory/tasks/20261129-html-1to1-restoration.md |
 | 2026-11-30 | **顶部健康板块精修**：YG反馈粗糙。CustomPainter 270°渐变弧环替代小进度圈、hasData中性空态(不再红色焦虑)、统计条改圆角容器+柔和分隔线、渐变卡片背景。真机截图确认精致,两项目0error+门禁全绿+同步Rust。 | memory/tasks/20261130-top-health-panel-polish.md |
 | 2026-11-30 | **洛林音源页一键探测按钮**：标题右侧雷达按钮,点击探测所有源×平台(复用probeSource更新健康度)+本地URL缓存表(Range探测存活),带进度回调+完成snackbar汇总。DB加getAllCachedUrls。R-5只读不删。两项目0error+门禁全绿+同步Rust。 | memory/tasks/20261130-probe-all-button.md |
+| 2026-12-02 | **A: 修复探活「搜索无结果」+ 查明真实根因**：真机取证推翻旧假设（中文词/冷启动超时均不成立）。真实原因=源脚本自身不可用（xinghai2 令牌服务失败、fish/tx 超时、fish/wy try max num），旧代码把 `{ok:false,error}` 误判为空结果且丢弃错误。修：打印原始回包、多关键词回退、音质对齐 `_bestQualityFor`、超时即 break。真机验证健康度出数据（fish 60% kw/kg/mg=100,tx/wy=0；xinghai2 0%）。 | memory/errors/20261130-probe-search-empty-unresolved.md |
+| 2026-12-02 | **B: ARD 文档一致性修正**：①P1#6「T-012 保活状态机未做」过时 → 代码 `lin_alive_state_machine.dart:42/:57-84/:100` + 单测已存在，改为已完成；②P1#5「候选池待 SQLite 持久化(T-058)」为误标 → TRD §6/§281 明确候选池可重建不入库，T-058 实为「SQLite 单写者+revision CAS+导入串行」；③P2 编号重复(7,8,9)与重复 T-012 条目已清理。 | ARD §7 |
+| 2026-12-02 | **P0-2 真机点击漂移根治**：`adb shell input tap 810 2200` 每次落到错误页面。改用 `uiautomator dump` 解析 content-desc+bounds 取精确中心点（洛林音源 Tab 实际为 `[720,2149][900,2174]` → (810,2162)，y 偏 38px 即根因）。MIUI 会打印 theme_config 异常堆栈但 xml 仍生成可用。 | 本文 §7 会话交接 |
