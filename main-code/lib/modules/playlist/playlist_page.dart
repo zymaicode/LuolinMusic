@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -92,6 +94,8 @@ class PlaylistPage extends StatefulWidget {
 class _PlaylistPageState extends State<PlaylistPage> {
   bool _isLoading = true;
   List<Song> _songs = [];
+  // [Luolin] T-052：「我喜欢」的洛林成员（仅本地，云端不存）。与云端酷狗成员合并显示。
+  List<Song> _linFavSongs = const <Song>[];
   String? _error;
   /// 分页中途失败导致列表不完整（部分数据已展示，提示可重试）。
   bool _songsIncomplete = false;
@@ -216,6 +220,8 @@ class _PlaylistPageState extends State<PlaylistPage> {
 
   @override
   void dispose() {
+    _favoritesRef?.removeListener(_onFavoritesChanged);
+    _favoritesRef = null;
     PlaylistPage.songFilterListenable?.removeListener(_onFilterChanged);
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
@@ -236,6 +242,10 @@ class _PlaylistPageState extends State<PlaylistPage> {
     print('[FlashTrace] PlaylistPage initState id=${widget.playlist.id} '
         'name=${widget.playlist.name} hash=$hashCode');
     // 筛选缓存的失效挂在监听上：放在 build 里会让每次页面重建都重排整个歌单
+    // [Luolin] T-052：监听收藏变化，页内取消洛林红心后「我喜欢」列表即时更新。
+    if (widget.isDefaultFavorite) {
+      _favoritesRef = context.read<FavoritesProvider>()..addListener(_onFavoritesChanged);
+    }
     PlaylistPage.songFilterListenable?.addListener(_onFilterChanged);
     _scrollController.addListener(_onScroll);
     _loadSortPreference();
@@ -373,12 +383,15 @@ class _PlaylistPageState extends State<PlaylistPage> {
   }
 
   void _rebuildDisplaySongs() {
+    // [Luolin] T-052：「我喜欢」是混合容器——洛林成员（仅本地）前置，云端酷狗成员在后。
+    // 两源同级并存（R35）：不合并同曲、不去重，各自作为独立成员展示并标源。
+    final base = _linFavSongs.isEmpty ? _songs : <Song>[..._linFavSongs, ..._songs];
     List<Song> list;
     if (_searchQuery.isEmpty) {
-      list = List.of(_songs);
+      list = List.of(base);
     } else {
       final q = _searchQuery.toLowerCase();
-      list = _songs.where((s) {
+      list = base.where((s) {
         return s.title.toLowerCase().contains(q) ||
             s.artist.toLowerCase().contains(q) ||
             (s.album?.toLowerCase().contains(q) ?? false);
@@ -386,7 +399,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
     }
     sortPlaylistSongs(
       list,
-      baseOrder: _songs,
+      baseOrder: base,
       sort: _sortBy,
       ascending: _sortAscending,
       playCounts: _playCounts,
@@ -402,6 +415,23 @@ class _PlaylistPageState extends State<PlaylistPage> {
   void _invalidateDisplaySongs() {
     _cachedDisplaySongs = null;
     _cachedFilteredSongs = null;
+  }
+
+  // [Luolin] T-052：「我喜欢」混合成员——收藏变化时重读本地洛林成员。
+  FavoritesProvider? _favoritesRef;
+
+  void _onFavoritesChanged() {
+    if (!widget.isDefaultFavorite) return;
+    unawaited(_reloadLinFavorites());
+  }
+
+  Future<void> _reloadLinFavorites() async {
+    final lin = await LocalPlaylistRepository.instance.sysFavoriteLinSongs();
+    if (!mounted) return;
+    setState(() {
+      _linFavSongs = lin;
+      _invalidateDisplaySongs();
+    });
   }
 
   /// 播放次数/最近播放数据只在首次选中对应维度时加载一次；
@@ -1206,6 +1236,17 @@ class _PlaylistPageState extends State<PlaylistPage> {
       _isLoading = true;
       _error = null;
     });
+    // [Luolin] T-052：「我喜欢」的洛林成员先读本地——不依赖云端接口，
+    // 未登录/断网导致云加载失败时，本地洛林成员仍要能显示（R-5 不因源失效丢数据）。
+    if (widget.isDefaultFavorite) {
+      final lin = await LocalPlaylistRepository.instance.sysFavoriteLinSongs();
+      if (!mounted) return;
+      if (lin.length != _linFavSongs.length) {
+        setState(() { _linFavSongs = lin; _invalidateDisplaySongs(); });
+      } else {
+        _linFavSongs = lin;
+      }
+    }
     try {
       // 复用歌单详情页 / 收藏页共用的加载器（listid / global_collection_id
       // 接口 + 本地缓存，见 PlaylistSongsLoader），避免两套歌单解析逻辑。
@@ -1322,7 +1363,8 @@ class _PlaylistPageState extends State<PlaylistPage> {
               children: [
                 // 加载失败时显示顶部 banner（不再完全覆盖 UI，
                 // 歌单的元数据/封面/描述仍可见）
-                if (_error != null)
+                // [Luolin] T-052：本地洛林成员可显示时不弹「加载失败」，避免与内容矛盾。
+                if (_error != null && _displaySongs.isEmpty)
                   _buildErrorBanner(context, colorScheme, textTheme),
                 // 分页中途失败、列表不完整：次级提示条（区别于整页加载失败）
                 if (_error == null && _songsIncomplete)
@@ -1677,7 +1719,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
                         // 离线/首次打开无缓存时：歌单歌曲为空状态
                         if (!_isLoading &&
                             !_isMultiSelectMode &&
-                            _songs.isEmpty)
+                            _displaySongs.isEmpty)
                           SliverToBoxAdapter(
                             child: _buildEmptySongsHint(colorScheme, textTheme,
                               ),
@@ -1852,7 +1894,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
         _cachedFsName == displayPlaylist.name &&
         _cachedFsArtwork == displayPlaylist.artworkUri &&
         _cachedFsCreator == displayPlaylist.creator &&
-        _cachedFsSongCount == _songs.length &&
+        _cachedFsSongCount == _songs.length + _linFavSongs.length &&
         _cachedFsUseBgImage == useBackgroundImage &&
         _cachedFsColorScheme == colorScheme) {
       return _cachedFlexibleSpace!;
@@ -1860,7 +1902,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
     _cachedFsName = displayPlaylist.name;
     _cachedFsArtwork = displayPlaylist.artworkUri;
     _cachedFsCreator = displayPlaylist.creator;
-    _cachedFsSongCount = _songs.length;
+    _cachedFsSongCount = _songs.length + _linFavSongs.length;
     _cachedFsUseBgImage = useBackgroundImage;
     _cachedFsColorScheme = colorScheme;
     _cachedFlexibleSpace = RepaintBoundary(
@@ -2016,7 +2058,7 @@ class _PlaylistPageState extends State<PlaylistPage> {
                                         ),
                                         const Gap(AppSpacing.xs),
                                         Text(
-                                          '${displayPlaylist.creator ?? ''} · ${_songs.length} 首',
+                                          '${displayPlaylist.creator ?? ''} · ${_songs.length + _linFavSongs.length} 首',
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: textTheme.labelMedium?.copyWith(

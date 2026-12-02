@@ -142,7 +142,7 @@
 | T-093 | 混合歌单 UI 接入（用户无感） | PRD F-002 / T-013 | ✅ 已完成 | **已改到"我的收藏"页**：本地歌单混入"我创建的歌单"分组，点进去标准PlaylistPage、走localSongs不调云端(实测0次)、未登录也显示；真机TestMix 113首。音源页特殊入口已移除 |
 | T-094 | 候选池接入播放失败再生 | PRD F-005/F-012 / T-011 | ✅ 已完成 | 搜索结果两两归池(同身份+同variant)；失败灰化标签显示'另有N个同曲候选源'；**只提示不自动切换(R-2)** |
 | T-095 | 存活等级 SQLite 持久化（schema版本+单向升级） | TRD §6/T-012 | ✅ 已完成 | LinGovernanceDb(lin_governance.db,schema v1单向升级)；bootstrap冷启loadInto+事件驱动saveLevel；重启不丢 |
-| T-052 | "我喜欢"系统歌单（混合成员+云端收藏分离） | PRD §4.11 | ✅ 已完成 | LocalPlaylistRepository加sys:favorite(洛林成员完整快照仅本地)；toggleFavorite洛林分支**绝不调addPlaylistTracks(R-1)**；真机红心实心+云写0次 |
+| T-052 | "我喜欢"系统歌单（混合成员+云端收藏分离） | PRD §4.11 | ✅ 已完成 | LocalPlaylistRepository加sys:favorite(洛林成员完整快照仅本地)；toggleFavorite洛林分支**绝不调addPlaylistTracks(R-1)**；真机红心实心+云写0次  **2026-12-02 补完**：`我喜欢`详情页(PlaylistPage id=sys:favorite)合并显示洛林成员——`_linFavSongs` 前置拼接+来源徽章如实标注+计数含洛林+云端失败时不再误报「加载失败」/不再同时显示空态；6单测(酷狗不入本地/去重/同曲异源各存/移出不删他人/完整快照持久化)。 |
 | T-037 | 账号模型与数据归属（owner_account+缓存隔离） | TRD §18 | ✅ 已完成(洛林侧) | 洛林成员设备资产本就跨账号(PRD §4.8)；切账号invalidateCache防红心态残留；不写云天然满足 |
 | T-030 | 智能歌单导入-解析层（复用LX songList） | PRD F-021 / TRD §14 | ✅ 已完成 | entry.js加getPlaylist re-export(不改vendor源码)+重建bundle+__linSongList桥+LinRuntime+Dart解析服务；真机粘贴QQ链接解析晨跑活力站35首 |
 | T-031 | 智能歌单导入-向导UI（预览/落点/报告） | PRD F-021 | ✅ 已完成 | 导入页第三Tab「洛林链接」：歌单名(三方原名可改)+源四模式+逐首勾选；酷狗探测35首中33有源默认勾选正确；新建本地混合歌单；真机端到端通过 |
@@ -268,7 +268,7 @@
 4. ~~T-081 社区源巡检闭环~~ ✅ 已完成(T-091)；剩余：用户导入引导 UI。
 5. ~~T-011 治理层候选池~~ ✅ 已完成(T-011/T-094 内存版)。**候选池无需 SQLite 持久化**：TRD §6/§281 明确「候选池可重建、不入库」，属设计决定非欠账（原「剩余：SQLite 持久化(T-058)」为误标，T-058 实为「SQLite 单写者 + 歌单 revision CAS + 导入串行」）。
 6. ~~T-012 保活状态机~~ ✅ **已完成（2026-11-17，见任务板 T-012 与变更日志）**：`lin_alive_state_machine.dart:42` C级10min冷却、`:57-84` A/B/C/D 迁移、`:100` 持久化恢复；`lin_alive_state_machine_test.dart` 通过。原「治理层核心未做」为过时表述，已修正。
-7. **T-052 "我喜欢"系统歌单**（混合成员 + 云端收藏分离，PRD §4.11）。
+7. ~~T-052 "我喜欢"系统歌单~~ ✅ 已完成（2026-11-17 红心本地化 + 2026-12-02 详情页合并显示补完）。
 8. **T-037 账号模型与数据归属**（owner_account / outbox 按账号隔离）。
 9. T-038 灰化原因标签 + 多次点击引导（F-009）；T-048 队列恢复重验；T-057 音频层兼容。
 
@@ -296,3 +296,4 @@
 | 2026-12-02 | **A: 修复探活「搜索无结果」+ 查明真实根因**：真机取证推翻旧假设（中文词/冷启动超时均不成立）。真实原因=源脚本自身不可用（xinghai2 令牌服务失败、fish/tx 超时、fish/wy try max num），旧代码把 `{ok:false,error}` 误判为空结果且丢弃错误。修：打印原始回包、多关键词回退、音质对齐 `_bestQualityFor`、超时即 break。真机验证健康度出数据（fish 60% kw/kg/mg=100,tx/wy=0；xinghai2 0%）。 | memory/errors/20261130-probe-search-empty-unresolved.md |
 | 2026-12-02 | **B: ARD 文档一致性修正**：①P1#6「T-012 保活状态机未做」过时 → 代码 `lin_alive_state_machine.dart:42/:57-84/:100` + 单测已存在，改为已完成；②P1#5「候选池待 SQLite 持久化(T-058)」为误标 → TRD §6/§281 明确候选池可重建不入库，T-058 实为「SQLite 单写者+revision CAS+导入串行」；③P2 编号重复(7,8,9)与重复 T-012 条目已清理。 | ARD §7 |
 | 2026-12-02 | **P0-2 真机点击漂移根治**：`adb shell input tap 810 2200` 每次落到错误页面。改用 `uiautomator dump` 解析 content-desc+bounds 取精确中心点（洛林音源 Tab 实际为 `[720,2149][900,2174]` → (810,2162)，y 偏 38px 即根因）。MIUI 会打印 theme_config 异常堆栈但 xml 仍生成可用。 | 本文 §7 会话交接 |
+| 2026-12-02 | **C: T-052「我喜欢」补完（详情页合并显示）**：审计发现红心已本地化(sys:favorite)但 PRD §4.11 要求的「UI 合并显示」缺失——云端歌单详情只返回酷狗成员。修：`_linFavSongs` 在云端加载**之前**读本地(断网/未登录也能显示,R-5)、`_rebuildDisplaySongs` 合并为混合基表、计数含洛林、云端失败时 `_error` 不与内容同时呈现。真机验证：洛林歌「晴天[洛林·KG]」出现在「我喜欢」列表且红心已亮。新增6单测。 | memory/tasks/20261202-t052-favorite-merge.md |
