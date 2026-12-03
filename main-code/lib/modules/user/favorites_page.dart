@@ -36,6 +36,7 @@ import '../playlist/playlist_page.dart';
 import '../playlist/playlist_songs_loader.dart';
 import 'import_playlist_page.dart';
 import 'widgets/offline_banner.dart';
+import '../../services/cloud/cloud_outbox.dart'; // [Luolin] T-015 云同步待处理
 
 class FavoritesPage extends StatefulWidget {
   const FavoritesPage({super.key});
@@ -84,7 +85,11 @@ class _FavoritesPageState extends State<FavoritesPage>
   List<String> _createdManualOrder = [];
   List<String> _collectedManualOrder = [];
 
-  // 排序模式：0=无分组在排序，1=「我创建的歌单」，2=「我收藏的歌单」。
+  // [Luolin] T-015 云同步待处理条数（>0 时顶部显示提示，可手动重试）
+  int _cloudPending = 0;
+  int _cloudFailed = 0;
+
+// 排序模式：0=无分组在排序，1=「我创建的歌单」，2=「我收藏的歌单」。
   // 进入后分组标题右侧按钮变为「完成」，列表项可长按拖拽调整顺序。
   int _reorderingGroup = 0;
 
@@ -193,6 +198,18 @@ class _FavoritesPageState extends State<FavoritesPage>
 
   /// 从本地缓存读取上次同步的歌单/专辑/歌手与同步时间，立即渲染。
   /// 不抛异常；任何失败都视为无缓存。
+  Future<void> _refreshCloudPending() async {
+    final box = CloudOutbox.instance;
+    final account = KugouApiClient().userid;
+    final acc = (account == null || account.isEmpty) ? 'local:guest' : 'kg:$account';
+    final p = await box.pendingCount(accountId: acc);
+    final f = await box.failedCount(accountId: acc);
+    if (!mounted) return;
+    if (p != _cloudPending || f != _cloudFailed) {
+      setState(() { _cloudPending = p; _cloudFailed = f; });
+    }
+  }
+
   Future<void> _loadCachedData() async {
     try {
       final cachedPlaylists = await FavoriteListsCache.readPlaylists();
@@ -290,6 +307,8 @@ class _FavoritesPageState extends State<FavoritesPage>
     ]);
     // 歌单就位后解析「我喜欢」动态封面（不阻塞主加载）
     unawaited(_resolveMyFavoriteCover());
+    // [Luolin] T-015：刷新云同步待处理条数（失败要可见）
+    unawaited(_refreshCloudPending());
   }
 
   /// 找到收藏页里的「我喜欢」默认歌单（name == 我喜欢）。
@@ -1188,6 +1207,40 @@ class _FavoritesPageState extends State<FavoritesPage>
             bottom: AppSpacing.sm + MediaQuery.paddingOf(context).bottom,
           ),
           children: [
+            // [Luolin] T-015 云同步待处理提示（TRD §7.4：超限失败要可见、可重试）
+            if (_cloudPending > 0 || _cloudFailed > 0)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(AppSpacing.lg, 0, AppSpacing.lg, AppSpacing.sm),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(children: [
+                    Icon(Icons.cloud_sync_outlined, size: 18,
+                        color: Theme.of(context).colorScheme.primary),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        _cloudFailed > 0
+                            ? '云同步待处理：$_cloudPending 条待重试，$_cloudFailed 条失败'
+                            : '云同步待处理：$_cloudPending 条',
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () async {
+                        final uid = KugouApiClient().userid;
+                        final acc = (uid == null || uid.isEmpty) ? 'local:guest' : 'kg:$uid';
+                        await CloudOutbox.instance.retryAllFailed(accountId: acc);
+                        await _refreshCloudPending();
+                      },
+                      child: const Text('重试'),
+                    ),
+                  ]),
+                ),
+              ),
             // 分组标题常驻（即使暂无自建歌单），保证右侧「+」新建入口始终可达
             _GroupSection(
               title: '我创建的歌单',

@@ -8,7 +8,8 @@ import '../data/models/kugou_account.dart';
 import '../data/models/playlist.dart';
 import '../data/models/song.dart';
 import '../data/repositories/home_discover_progress_store.dart';
-import '../data/repositories/local_playlist_repository.dart'; // [Luolin] T-037 切账号重置本地歌单缓存
+import '../data/repositories/local_playlist_repository.dart';
+import '../data/repositories/favorite_lists_cache.dart'; // [Luolin] T-037 切账号重置本地歌单缓存
 import '../data/repositories/settings_repository.dart';
 import '../core/services/listening_grade_service.dart';
 import '../services/kugou_api/kugou_api_client.dart';
@@ -2034,6 +2035,8 @@ class KugouProvider extends ChangeNotifier {
     // [Luolin] T-037：本地混合歌单是设备资产(不随账号走)，但切账号时重置内存缓存，
     // 使"我喜欢"的洛林成员合并重新计算，避免旧账号的红心态残留。
     LocalPlaylistRepository.instance.invalidateCache();
+    // [Luolin] T-037：云缓存必须隔离——否则 A 的云歌单/收藏会显示给 B（TRD §18.2-5）
+    await FavoriteListsCache.clearAll();
 
     // 刷歌断点同样按账号隔离（游标 = 这个账号今天刷到哪了）
     _resetHomeDiscoverProgress();

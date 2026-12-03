@@ -22,6 +22,16 @@ class FavoriteListsCache {
   // 歌单歌曲缓存条目上限，防止单用户歌单过多撑爆 SharedPreferences。
   static const int _maxPlaylistSongsEntries = 200;
 
+  /// [Luolin] T-037：账号切换必须清理云缓存，避免 A 的云歌单显示给 B（TRD §18.2-5）。
+  /// 只清「云端快照」，不动本地歌单（本地混合歌单是设备资产）。
+  static Future<void> clearAll() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_kPlaylistsV1);
+    await prefs.remove(_kAlbumsV1);
+    await prefs.remove(_kArtistsV1);
+    await prefs.remove(_kPlaylistSongsV1);
+    await prefs.remove(_kLastSyncV1);
+  }
   // ==================== 歌单/专辑 列表 ====================
 
   static Future<List<KugouPlaylistBrief>> readPlaylists() async {

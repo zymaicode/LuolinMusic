@@ -452,6 +452,30 @@ cloud_op(id, account_id, ...)                            -- ★ 队列必须按�
 6. **接管（adopt）**：把歌单 `owner_account` 改为当前账号；酷狗成员清空待重匹配，落雪成员保留。用于"换账号后想继续用别人留下的歌单"。
 7. **双端同步**：同步载荷必须带 `account_id`；仅同步同账号的歌单，游客歌单跟随设备；跨账号不合并。
 
+#### 18.3 实现状态（2026-12-03，T-037）
+| 规则 | 实现 |
+|---|---|
+| 歌单归属 `owner_account` | ✅ `Playlist.ownerAccount`；`local:guest`=设备资产（**任何账号可见**）、`kg:<uid>`=账号资产。老数据缺省为 guest，升级不隐藏不丢歌单 |
+| 账号切换隐藏他人歌单 | ✅ `LocalPlaylistRepository.loadAll()` 按可见性过滤；`showOtherAccounts` 开关可放开（只读场景） |
+| **不得丢他人歌单** | ✅ 内部增删改一律用 `_fullList()`（完整表），只有 UI 读 `loadAll()`（过滤视图）。7 条单测含专门回归用例 |
+| 落雪成员=设备资产 | ✅ 已由 `sys:favorite` 与 guest 归属保证 |
+| 云端缓存失效 | ✅ 切账号调 `FavoriteListsCache.clearAll()`（云歌单/专辑/歌手/歌单歌曲快照全清） |
+| 接管 adopt | ✅ `LocalPlaylistRepository.adopt(id)` 只改归属不动成员 |
+| 酷狗成员切换后灰化 + 「需登录账号X」标签 | ⏳ **未实现**（需 UI 层按成员级 account_hint 标注，属后续） |
+| 双端同步带 account_id | ⏳ 未做（F-010 未启动） |
+
+#### 7.4.1 实现状态（2026-12-03，T-015）
+| 规则 | 实现 |
+|---|---|
+| 本地立即生效 + 云操作入队 | ✅ 收藏/取消收藏失败不再丢弃：`CloudOutbox.enqueue`（本地状态照常更新） |
+| 幂等（同向去重） | ✅ 同 (account,listId,songId) 同向只保留一条 |
+| 折叠（add 后 del 净效果为零） | ✅ 反向操作互相抵消并双双撤销 |
+| 退避 1s/5s/30s/5m/30m，上限 6 次 | ✅ `CloudOutboxPolicy`（单测锁定序列与放弃点） |
+| 403 永久失败；AUTH/RISK 全局暂停 | ✅ 两者均入 `failed_permanent`；AUTH/RISK 额外置 `paused` 使 `due()` 返回空 |
+| 按账号隔离 | ✅ 队列带 `accountId`，只消费当前账号 |
+| UI 显示「云同步待处理」+ 重试 | ✅ 我的收藏页顶部提示条（待处理/失败条数 + 重试按钮） |
+| verify-before-retry（重试前 GET 校验） | ⏳ 未实现：当前靠「同向去重 + 折叠」避免重复写入；上游 `playlistTracksAdd` 对已存在曲目为幂等添加，实测风险低。留作后续加固 |
+
 ## 19. 数据生命周期（清理 / 备份）
 ### 19.1 清理策略（防半年后爆炸）
 | 表 | 保留 | 触发 |

@@ -37,7 +37,7 @@
 | T-012 | 保活状态机（A/B/C/D 迁移与冷却） | PRD F-004 / TRD §7.1b | ✅ 已完成 | LinAliveStateMachine：取链结果+候选池驱动A/B/C/D迁移、C级10min冷却、L3绑定直达A、事件流；5单测通过；真机面板显示B关注3首。只标注不删数据不换源(R-2/R-5) |
 | T-013 | 混合歌单本地层（Android，接预留模型） | PRD F-002 | ✅ 已完成(仓储层) | LocalPlaylistRepository：单一容器+成员级真值分流+完整快照+schema单向升级；UI接入待后续 |
 | T-014 | 混合歌单本地层（Windows，从零新建） | PRD F-002 | 待开始 | EchoMusic 无本地歌单 |
-| T-015 | outbox 云操作队列（local-first + 刹车） | TRD §7.4 | 待开始 | — |
+| T-015 | outbox 云操作队列（local-first + 刹车） | TRD §7.4 | ✅ 已完成（核心） | 2026-12-03：CloudOutbox(折叠/同向幂等/账号隔离/退避1s-5s-30s-5m-30m上限6/403永久/AUTH暂停)；CloudOutboxRunner(启动+30s周期消费当前账号)；收藏与取消收藏失败入队且本地照常生效；我的收藏页顶部待处理提示+重试。12单测。未做：verify-before-retry |
 | T-016 | ~~自动替换开关~~ → **双源并列展示开关** | PRD F-008 | 待开始 | R35 后语义变更：不再有"替换"，改为并列展示开/关 |
 | T-017 | 双端同步（仅落雪部分 + 墓碑 + L3） | PRD F-010 | 待开始 | 载体待选 |
 | T-018 | 根仓库 git init 与 v0.0.1 基线 | CLAUDE.md | ✅ 已完成 | GitHub LuolinMusic（私有）已推送；当前 HEAD 13ab8bc |
@@ -63,7 +63,7 @@
 
 | T-036 | F-025 歌词行选中播放（两级确认+跟随状态机） | PRD F-025 / TRD §32 | ✅ 已完成 | AppleLyricsView+LyricsView双组件接入twoStepSeek：单击选中(暂停跟随/豁免回弹)+行尾播放按钮+无障碍语义；默认启用、尊重doubleTapToJump设置；analyze通过 |
 | T-096 | F-027 音源治理可视化面板 | PRD F-027 | ✅ 已完成 | LinGovernancePage三模块可视化：音源池(源卡+平台chips+启停开关+成功率)、健康度(源×平台二维成功率/连败/熔断/待验证)、候选池(Recording分组+副本/评分/来源+清理)；三模块补只读快照接口(不污染_health)；真机三模块全验证；gate-check 4门全绿 |
-| T-037 | 账号模型与数据归属（owner_account / outbox 按账号隔离 / 缓存失效） | TRD §18 | 待开始 | 退出登录不删歌单 |
+| T-037 | 账号模型与数据归属 | TRD §18 | ✅ 已完成（核心） | 2026-12-03：Playlist.ownerAccount(guest=设备资产恒可见/kg:<uid>=账号资产)；loadAll按可见性过滤+showOtherAccounts开关；内部写一律_fullList防丢他人歌单(7单测含回归)；切账号清FavoriteListsCache；adopt接管。未做：酷狗成员灰化标签、双端同步 |
 | T-038 | 灰化原因标签与多次点击引导 | PRD F-009 | 待开始 | 点击无效不打扰 |
 | T-039 | 数据生命周期（TTL/compaction/50MB 上限） | TRD §19 | 待开始 | 防半年后爆炸 |
 | T-040 | 备份包导出/导入 + 结构版本迁移 | TRD §19.2 | 待开始 | 与同步分开 |
@@ -143,7 +143,7 @@
 | T-094 | 候选池接入播放失败再生 | PRD F-005/F-012 / T-011 | ✅ 已完成 | 搜索结果两两归池(同身份+同variant)；失败灰化标签显示'另有N个同曲候选源'；**只提示不自动切换(R-2)** |
 | T-095 | 存活等级 SQLite 持久化（schema版本+单向升级） | TRD §6/T-012 | ✅ 已完成 | LinGovernanceDb(lin_governance.db,schema v1单向升级)；bootstrap冷启loadInto+事件驱动saveLevel；重启不丢 |
 | T-052 | "我喜欢"系统歌单（混合成员+云端收藏分离） | PRD §4.11 | ✅ 已完成 | LocalPlaylistRepository加sys:favorite(洛林成员完整快照仅本地)；toggleFavorite洛林分支**绝不调addPlaylistTracks(R-1)**；真机红心实心+云写0次  **2026-12-02 补完**：`我喜欢`详情页(PlaylistPage id=sys:favorite)合并显示洛林成员——`_linFavSongs` 前置拼接+来源徽章如实标注+计数含洛林+云端失败时不再误报「加载失败」/不再同时显示空态；6单测(酷狗不入本地/去重/同曲异源各存/移出不删他人/完整快照持久化)。 |
-| T-037 | 账号模型与数据归属（owner_account+缓存隔离） | TRD §18 | ✅ 已完成(洛林侧) | 洛林成员设备资产本就跨账号(PRD §4.8)；切账号invalidateCache防红心态残留；不写云天然满足 |
+| T-037 | 账号模型与数据归属 | TRD §18 | ✅ 已完成（核心） | 2026-12-03：Playlist.ownerAccount(guest=设备资产恒可见/kg:<uid>=账号资产)；loadAll按可见性过滤+showOtherAccounts开关；内部写一律_fullList防丢他人歌单(7单测含回归)；切账号清FavoriteListsCache；adopt接管。未做：酷狗成员灰化标签、双端同步 |
 | T-030 | 智能歌单导入-解析层（复用LX songList） | PRD F-021 / TRD §14 | ✅ 已完成 | entry.js加getPlaylist re-export(不改vendor源码)+重建bundle+__linSongList桥+LinRuntime+Dart解析服务；真机粘贴QQ链接解析晨跑活力站35首 |
 | T-031 | 智能歌单导入-向导UI（预览/落点/报告） | PRD F-021 | ✅ 已完成 | 导入页第三Tab「洛林链接」：歌单名(三方原名可改)+源四模式+逐首勾选；酷狗探测35首中33有源默认勾选正确；新建本地混合歌单；真机端到端通过 |
 

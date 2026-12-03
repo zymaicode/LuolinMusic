@@ -1,5 +1,3 @@
-import 'src/rust/frb_generated.dart'; // [Luolin] FRB桥接（逻辑Rust化）
-import 'src/rust/api/simple.dart' as rust_api; // [Luolin] Rust逻辑API
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'dart:async';
@@ -34,7 +32,11 @@ import 'core/services/music_haptics_service.dart';
 import 'core/services/play_history_sync_service.dart';
 import 'core/services/usb_audio_service.dart';
 import 'core/services/wakelock_service.dart';
+import 'data/models/playlist.dart';
+import 'data/repositories/local_playlist_repository.dart';
+import 'services/cloud/cloud_outbox_runner.dart';
 import 'data/repositories/settings_repository.dart';
+import 'services/kugou_api/kugou_api_client.dart';
 import 'providers/theme_provider.dart';
 import 'modules/update/update_check_service.dart';
 import 'modules/onboarding/onboarding_content.dart' show kOnboardingCompletedKey;
@@ -82,8 +84,7 @@ Future<void> _main() async {
     initialThemeMode,
   ) = await runBootstrap();
 
-  await RustLib.init(); // [Luolin] 初始化Rust桥接
-runApp(
+  runApp(
     MyApp(
       showOnboarding: needsOnboarding,
       showUserAgreement: needsUserAgreement,
@@ -163,6 +164,15 @@ Future<(bool, bool, bool, ThemeMode?)> runBootstrap() async {
 
   await initializeDateFormatting('zh_CN');
   markStartup('date_format_ready');
+
+  // [Luolin] T-037 数据归属：把「当前账号」注入本地歌单仓储。
+  // 延迟读取（闭包），登录/切换账号无需重新注册；未登录 → 设备资产 guest。
+  // [Luolin] T-015 云操作队列：启动后拉起消费者（失败操作按退避重试）。
+  CloudOutboxRunner.instance.start();
+  LocalPlaylistRepository.accountResolver = () {
+    final uid = KugouApiClient().userid;
+    return (uid == null || uid.isEmpty) ? Playlist.guestAccount : 'kg:$uid';
+  };
 
   // P0: 无依赖的初始化并行执行，替代串行 await，缩短 runApp 前的阻塞时间。
   // 同时预取 SharedPreferences（onboarding / 用户协议检查复用）。
@@ -260,8 +270,10 @@ Future<(bool, bool, bool, ThemeMode?)> runBootstrap() async {
   // [Luolin] 后台加载已启用的洛林取链源（T-085 后续）。不阻塞首帧：
   // 冷启动后点洛林条目要能立即取链，脚本必须像其它服务一样在启动时就位。
   // 音源管理页后续进入时仍会 _probe，loadScript 幂等，二者不冲突。
-  // [Luolin] 方案A（2026-11-27，YG确认并入）+ Rust逻辑载体：延迟初始化 WebView。
-  // 用于与原项目+A方案整体对比，验证Rust逻辑迁移本身的性能价值。
+  // [Luolin] 方案A（2026-11-27，YG确认并入）：延迟初始化 WebView 内核。
+  // 冷启动不立即加载音源脚本，避免完整 Chromium 与 Flutter UI 争抢首屏帧预算。
+  // 首屏 8 秒后再后台加载；期间用户若点洛林条目，resolve 会 await ready 等待加载完成。
+  // 实测（A/B/C 三方案真机对比）此改动显著改善首屏与交互流畅度。
   unawaited(Future.delayed(const Duration(seconds: 8), () {
     return LuolinSourceBootstrap.instance.loadAllEnabled().catchError((Object e) {
       debugPrint('[LinBoot] 延迟启动加载失败(忽略): $e');

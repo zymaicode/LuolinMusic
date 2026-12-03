@@ -6,6 +6,8 @@ import '../data/models/song.dart';
 import '../data/repositories/favorites_repository.dart';
 // [Luolin] T-052 洛林成员红心只存本地，绝不写酷狗云（R-1）。
 import '../data/repositories/local_playlist_repository.dart';
+import '../services/cloud/cloud_outbox.dart';
+import '../services/cloud/cloud_outbox_policy.dart';
 import '../services/kugou_api/kugou_api_client.dart';
 import '../services/kugou_api/kugou_models.dart';
 import '../utils/playlist_write_payload.dart';
@@ -329,6 +331,12 @@ class FavoritesProvider extends ChangeNotifier {
     return null;
   }
 
+  /// [Luolin] T-037/T-015：当前账号标识（与 LocalPlaylistRepository.accountResolver 同口径）。
+  String _accountId() {
+    final uid = KugouApiClient().userid;
+    return (uid == null || uid.isEmpty) ? 'local:guest' : 'kg:$uid';
+  }
+
   Future<void> toggleFavorite(Song song) async {
     // [Luolin] T-052 洛林成员红心：只存本地 sys:favorite，绝不调酷狗写接口（R-1）。
     // 洛林歌曲无合法 fileId，硬塞云歌单会污染用户真实数据。
@@ -351,8 +359,10 @@ class FavoritesProvider extends ChangeNotifier {
     if (_favoriteIds.contains(song.id)) {
       // 先调 API，成功后再更新本地状态
       if (isLoggedIn) {
+        // fileIds 需在 catch 里可用来入队重试，故提到 try 外
+        var fileIds = '';
         try {
-          final fileIds = await _resolveFavoriteRecordFileId(listid, song);
+          fileIds = await _resolveFavoriteRecordFileId(listid, song);
           final resp = await api.deletePlaylistTracks(listid, fileIds);
           // 上游按 fileid 匹配，未命中时不报错也不删除；留日志便于对照
           if (resp == null || (resp['status'] != null && resp['status'] != 1)) {
@@ -361,8 +371,15 @@ class FavoritesProvider extends ChangeNotifier {
             );
           }
         } catch (e) {
-          notifyListeners();
-          return;
+          // [Luolin] T-015 local-first：本地立即生效，云端写入进队列重试。
+          // 旧实现直接 return，用户以为取消成功、下次启动却发现还在云端。
+          await CloudOutbox.instance.enqueue(
+            accountId: _accountId(),
+            kind: CloudOpKind.removeTrack,
+            listId: listid,
+            songId: song.id,
+            fileIds: fileIds.isEmpty ? const <String>[] : fileIds.split(','),
+          );
         }
       }
       _favoriteIds.remove(song.id);
@@ -383,12 +400,33 @@ class FavoritesProvider extends ChangeNotifier {
       if (isLoggedIn) {
         final data = buildTrackAddData(song);
         // 后台同步，不阻塞 UI；失败时静默记录，下次启动时重试
-        api.addPlaylistTracks(listid, data).then((result) {
-          if (result == null) {
-            // 同步失败：记录日志，可后续扩展为待同步队列
-            debugPrint('[Favorites] 同步到服务器失败，song=${song.id}, listid=$listid');
+        // [Luolin] T-015：失败不再静默丢弃，进 outbox 按退避重试。
+        unawaited(() async {
+          try {
+            final result = await api.addPlaylistTracks(listid, data);
+            final status = result?['status'];
+            final ok = result != null && (status == null || status == 1);
+            if (!ok) {
+              debugPrint('[Favorites] 同步到服务器未生效，入队: song=${song.id}');
+              await CloudOutbox.instance.enqueue(
+                accountId: _accountId(),
+                kind: CloudOpKind.addTrack,
+                listId: listid,
+                songId: song.id,
+                payload: data,
+              );
+            }
+          } catch (e) {
+            debugPrint('[Favorites] 同步异常，入队: $e');
+            await CloudOutbox.instance.enqueue(
+              accountId: _accountId(),
+              kind: CloudOpKind.addTrack,
+              listId: listid,
+              songId: song.id,
+              payload: data,
+            );
           }
-        }).catchError((_) {});
+        }());
       }
     }
     notifyListeners();
