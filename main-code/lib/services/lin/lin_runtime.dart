@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'lin_source_validator.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -210,6 +211,26 @@ class LinRuntime {
       rawHeaders.forEach((k, v) => headers[k.toString()] = v.toString());
     }
 
+    // [Luolin] T-045 沙箱网络护栏（TRD §22.3）：
+    //   ① 协议审计：http 记录但不拦截（kg/kw 搜索接口原生是 http，强制会打死搜索）；
+    //   ② 禁止回环/内网/链路本地（防脚本探测本机服务与云元数据 169.254.169.254）。
+    // 拦截结果以 403 空体返回给脚本，脚本按其自身逻辑报错，不影响宿主。
+    final guardUri = Uri.tryParse(url);
+    if (guardUri == null || !guardUri.hasScheme || guardUri.host.isEmpty) {
+      debugPrint('[LinRuntime] fetch 拒绝：URL 非法 $url');
+      return jsonEncode(<String, dynamic>{'statusCode': 400, 'statusMessage': 'bad url', 'headers': <String,String>{}, 'bytes': 0, 'body': '', 'bodyBase64': ''});
+    }
+    // 协议：实测 kg/kw 的搜索接口本身就是 http（search.kuwo.cn、songsearch.kugou.com），
+    // 若强制 HTTPS 会直接打死这两个平台的搜索（真机实测拦截 36 次）。
+    // 故只记录不拦截；真正的安全边界是下面的内网/回环拦截。TRD §22.3 该条已修订。
+    if (guardUri.scheme.toLowerCase() == 'http') {
+      debugPrint('[LinRuntime] fetch 明文 http（放行，仅记录）${guardUri.host}');
+    }
+    if (LinSourceValidator.isPrivateHost(guardUri.host)) {
+      debugPrint('[LinRuntime] fetch 拒绝：内网/回环目标 ${guardUri.host}');
+      return jsonEncode(<String, dynamic>{'statusCode': 403, 'statusMessage': 'private host blocked', 'headers': <String,String>{}, 'bytes': 0, 'body': '', 'bodyBase64': ''});
+    }
+
     final client = HttpClient()..connectionTimeout = Duration(milliseconds: timeoutMs);
     if (debugProxyUrl.isNotEmpty) {
       final proxy = Uri.parse(debugProxyUrl);
@@ -253,6 +274,37 @@ class LinRuntime {
     }
   }
 
+  // [Luolin] T-045 沙箱宽限期（TRD §22.3）：单脚本调用频率上限 + 超限冷却。
+  // 目的：脚本狂发请求时不拖垮宿主（合约脚本正常取链远低于此阈值）。
+  // 未实现项：内存上限——Dart 侧无法对 WebView JS 堆做硬限制（已在 TRD 标注）。
+  static const int _maxCallsPerWindow = 120;
+  static const Duration _callWindow = Duration(minutes: 1);
+  static const Duration _throttleCooldown = Duration(seconds: 20);
+  final Map<String, int> _winCalls = <String, int>{};
+  final Map<String, DateTime> _winStart = <String, DateTime>{};
+  final Map<String, DateTime> _throttledUntil = <String, DateTime>{};
+
+  /// 是否放行本次脚本调用；超限则设置冷却并返回 false。
+  bool _allowScriptCall(String id) {
+    final now = DateTime.now();
+    final until = _throttledUntil[id];
+    if (until != null && now.isBefore(until)) return false;
+    final start = _winStart[id];
+    if (start == null || now.difference(start) > _callWindow) {
+      _winStart[id] = now;
+      _winCalls[id] = 1;
+      return true;
+    }
+    final n = (_winCalls[id] ?? 0) + 1;
+    _winCalls[id] = n;
+    if (n > _maxCallsPerWindow) {
+      _throttledUntil[id] = now.add(_throttleCooldown);
+      debugPrint('[LinRuntime] 脚本 $id 调用超限，冷却 ${_throttleCooldown.inSeconds}s');
+      return false;
+    }
+    return true;
+  }
+
   /// 通过 callId 等待 JS 回传结果
   Future<Map<String, dynamic>> _call(String jsCall) async {
     await ensureReady();
@@ -284,8 +336,16 @@ class LinRuntime {
   Future<Map<String, dynamic>> init(String id) =>
       _call('__linInit(${jsonEncode(id)}, __CALLID__)');
 
-  Future<Map<String, dynamic>> dispatch(String id, Map<String, dynamic> msg) =>
-      _call('__linDispatch(${jsonEncode(id)}, ${jsonEncode(jsonEncode(msg))}, __CALLID__)');
+  Future<Map<String, dynamic>> dispatch(String id, Map<String, dynamic> msg) {
+    // [Luolin] T-045：沙箱频率护栏（超限直接返回失败，不进入 JS 执行）
+    if (!_allowScriptCall(id)) {
+      return Future<Map<String, dynamic>>.value(<String, dynamic>{
+        'ok': false,
+        'error': '该脚本调用过于频繁，已暂时限制（${_throttleCooldown.inSeconds}s 后恢复）',
+      });
+    }
+    return _call('__linDispatch(${jsonEncode(id)}, ${jsonEncode(jsonEncode(msg))}, __CALLID__)');
+  }
 
 
   /// 诊断：在 JS 环境里发一次 fetch 并回传响应体头部。

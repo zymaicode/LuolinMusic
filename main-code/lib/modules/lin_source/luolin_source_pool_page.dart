@@ -16,6 +16,9 @@ import '../../services/lin/lin_source_updater.dart'; // [Luolin] 内置源在线
 import '../../widgets/scroll_aware_app_bar.dart';
 import '../../widgets/lin_source_visualization.dart'; // [Luolin] 音源页可视化组件
 import '../../services/lin/lin_probe_all_service.dart'; // [Luolin] 一键探测
+import '../../services/lin/lin_source_validator.dart'; // [Luolin] T-045 导入校验
+import '../../services/lin/lin_source_verifier.dart'; // [Luolin] T-045 运行时验证
+import '../../services/lin/lin_source_audit.dart'; // [Luolin] T-045 审计
 import '../../data/repositories/candidate_pool.dart'; // [Luolin] 逐歌候选池
 import '../settings/settings_group_heading.dart';
 
@@ -259,18 +262,43 @@ class _LuolinSourcePoolPageState extends State<LuolinSourcePoolPage> {
       if (picked.isEmpty) return;
       final dir = await _importDir();
       var n = 0;
+      final problems = <String>[];
       for (final pf in picked) {
         final path = pf.path;
         if (path == null || path.isEmpty) continue;
         final text = await File(path).readAsString();
-        final meta = _SourceEntry.parseMeta(text);
-        final safe = (meta['name'] ?? pf.name)
-            .replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
+        // [Luolin] T-045 ① 结构校验（对齐上游 utils.ts 规则）
+        final v = LinSourceValidator.validate(text);
+        if (!v.ok || v.info == null) {
+          problems.add('${pf.name}：${v.firstError}');
+          await LinSourceAudit.log(LinAuditAction.reject,
+              sourceId: 'file:${pf.name}', name: pf.name, detail: v.firstError);
+          continue;
+        }
+        final info = v.info!;
+        final id = 'import:${info.shortHash}';
+        // [Luolin] T-045 ② 运行时验证：真加载一次，确认能声明平台能力
+        final ver = await LinSourceVerifier.verify(scriptId: id, script: text);
+        if (!ver.ok) {
+          problems.add('${info.name}：${ver.error}');
+          await LinSourceAudit.log(LinAuditAction.reject,
+              sourceId: id, name: info.name, detail: ver.error,
+              sizeBytes: info.sizeBytes, sha256: info.sha256);
+          continue;
+        }
+        final safe = info.name.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
         await File(dir.path + '/' + safe + '.js').writeAsString(text);
+        await LinSourceAudit.log(LinAuditAction.importFile,
+            sourceId: id, name: info.name, sizeBytes: info.sizeBytes,
+            sha256: info.sha256, detail: '平台=${ver.platforms.join(',')}');
         n++;
       }
       if (!mounted) return;
-      _toast(n > 0 ? '已导入 $n 个音源' : '未导入任何文件');
+      if (problems.isEmpty) {
+        _toast(n > 0 ? '已导入 $n 个音源' : '未导入任何文件');
+      } else {
+        _toast(n > 0 ? '已导入 $n 个，跳过 ${problems.length} 个：${problems.first}' : '导入被拒绝：${problems.first}');
+      }
       await _reload();
     } catch (e) {
       if (!mounted) return;
@@ -311,8 +339,11 @@ class _LuolinSourcePoolPageState extends State<LuolinSourcePoolPage> {
       },
     );
     if (url == null || url.isEmpty) return;
-    if (!url.startsWith('http://') && !url.startsWith('https://')) {
-      _toast('请输入 http(s) 链接');
+    // [Luolin] T-045：仅 HTTPS，且拒绝内网/回环目标。
+    final urlError = LinSourceValidator.validateImportUrl(url);
+    if (urlError != null) {
+      _toast(urlError);
+      await LinSourceAudit.log(LinAuditAction.reject, sourceId: 'url:$url', detail: urlError);
       return;
     }
 
@@ -329,16 +360,31 @@ class _LuolinSourcePoolPageState extends State<LuolinSourcePoolPage> {
         throw StateError('HTTP ${resp.statusCode}');
       }
       final text = await resp.transform(utf8.decoder).join();
-      if (!text.contains('globalThis.lx') && !text.contains('lx.')) {
-        throw StateError('内容不像落雪音源脚本（未发现 lx.* 调用）');
+      // [Luolin] T-045 ① 结构校验（替代原「含 lx. 字样」的弱检查）
+      final v = LinSourceValidator.validate(text);
+      if (!v.ok || v.info == null) {
+        await LinSourceAudit.log(LinAuditAction.reject,
+            sourceId: 'url:$url', detail: v.firstError);
+        throw StateError(v.firstError);
       }
-      final meta = _SourceEntry.parseMeta(text);
-      final safe = (meta['name'] ?? Uri.parse(url).pathSegments.last)
-          .replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
+      final info = v.info!;
+      final id = 'import:' + info.shortHash;
+      // [Luolin] T-045 ② 运行时验证：真加载一次确认可声明平台
+      final ver = await LinSourceVerifier.verify(scriptId: id, script: text);
+      if (!ver.ok) {
+        await LinSourceAudit.log(LinAuditAction.reject,
+            sourceId: id, name: info.name, detail: ver.error,
+            sizeBytes: info.sizeBytes, sha256: info.sha256);
+        throw StateError(ver.error);
+      }
+      final safe = info.name.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
       final dir = await _importDir();
       await File(dir.path + '/' + safe + '.js').writeAsString(text);
+      await LinSourceAudit.log(LinAuditAction.importUrl,
+          sourceId: id, name: info.name, sizeBytes: info.sizeBytes,
+          sha256: info.sha256, detail: '平台=' + ver.platforms.join(',') + ' 来源=' + url);
       if (!mounted) return;
-      _toast('已导入：' + (meta['name'] ?? safe));
+      _toast('已导入：' + info.name);
       await _reload();
     } catch (e) {
       if (!mounted) return;
@@ -385,6 +431,8 @@ class _LuolinSourcePoolPageState extends State<LuolinSourcePoolPage> {
       LuolinSourceService.instance.unregister(e.id);
       setState(() => _entries.remove(e));
       await _persistState();
+      await LinSourceAudit.log(LinAuditAction.delete,
+          sourceId: e.id, name: e.displayName, sizeBytes: e.sizeBytes);
       _toast('已删除');
     } catch (err) {
       _toast('删除失败：$err');
@@ -393,6 +441,10 @@ class _LuolinSourcePoolPageState extends State<LuolinSourcePoolPage> {
 
   void _toggle(_SourceEntry e, bool v) {
     setState(() => e.enabled = v);
+    unawaited(LinSourceAudit.log(
+      v ? LinAuditAction.enable : LinAuditAction.disable,
+      sourceId: e.id, name: e.displayName,
+    ));
     final svc = LuolinSourceService.instance;
     if (v) {
       svc.enableScript(e.id);
