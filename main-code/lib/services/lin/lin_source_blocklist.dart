@@ -169,6 +169,21 @@ class LinSourceBlocklist {
     return stale.length;
   }
 
+  /// [Luolin] T-039 强化：容量超限时裁到指定条数（保留最近更新的）。返回裁掉多少条。
+  Future<int> trimTo(int keep) async {
+    await load();
+    if (_map.length <= keep) return 0;
+    final sorted = _map.entries.toList()
+      ..sort((a, b) => b.value.updatedAt.compareTo(a.value.updatedAt));
+    _map
+      ..clear()
+      ..addEntries(sorted.take(keep));
+    await _persist();
+    final removed = sorted.length - _map.length;
+    debugPrint('[LinBlock] 裁剪 ' + removed.toString() + ' 条（保留 ' + keep.toString() + '）');
+    return removed;
+  }
+
   @visibleForTesting
   Future<void> debugReset() async {
     _map.clear();

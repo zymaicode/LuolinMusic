@@ -115,6 +115,20 @@ class MemberAccountStore {
     }
   }
 
+  /// [Luolin] T-039 强化：容量超限时裁到指定条数。返回裁掉多少条。
+  static Future<int> trimTo(int keep) async {
+    await load();
+    if (_map.length <= keep) return 0;
+    final entries = _map.entries.toList();
+    final removed = entries.length - keep;
+    _map
+      ..clear()
+      ..addEntries(entries.sublist(entries.length - keep));
+    await _persist();
+    debugPrint('[MemberAccount] 裁剪 ' + removed.toString() + ' 条');
+    return removed;
+  }
+
   @visibleForTesting
   static Future<void> debugReset() async {
     _map.clear();

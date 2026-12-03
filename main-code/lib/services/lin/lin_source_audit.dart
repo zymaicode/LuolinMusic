@@ -74,6 +74,21 @@ class LinSourceAudit {
     }
   }
 
+  /// [Luolin] T-039 强化：容量超限时裁到指定条数（保留最近的）。返回裁掉多少条。
+  static Future<int> trimTo(int keep) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final list = prefs.getStringList(_key) ?? <String>[];
+      if (list.length <= keep) return 0;
+      final removed = list.length - keep;
+      await prefs.setStringList(_key, list.sublist(list.length - keep));
+      debugPrint('[Audit] 裁剪 ' + removed.toString() + ' 条（保留 ' + keep.toString() + '）');
+      return removed;
+    } catch (_) {
+      return 0;
+    }
+  }
+
   static Future<void> clear() async {
     try {
       final prefs = await SharedPreferences.getInstance();
