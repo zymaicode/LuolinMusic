@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 
 import '../../services/lin/lin_resolve_tracer.dart';
+import '../../services/lin/lin_stream_kind.dart'; // [Luolin] T-057
 
 void showLinResolveTraceSheet(BuildContext context, String songId, String title) {
   final trace = LinResolveTracer.instance.of(songId);
@@ -46,6 +47,9 @@ class LinResolveTraceSheet extends StatelessWidget {
             _kv(cs, tt, '最终音源', trace!.finalScriptId ?? '—'),
             _kv(cs, tt, '音质', trace!.attempts.isNotEmpty ? trace!.attempts.last.quality : '—'),
             _kv(cs, tt, '总耗时', trace!.totalMs.toString() + ' ms'),
+            _kv(cs, tt, '流类型', trace!.streamKind.label +
+                (trace!.streamKind == LinStreamKind.hls
+                    ? '（不可下载，seek 按分片）' : '')),
             // [Luolin] T-026：R35 表述纪律——两源是**并列**的，不能把跨源成功写成「切换」，
             // 那会让用户以为只有一条源、另一条是降级备份。
             _kv(cs, tt, '本次命中', trace!.finalScriptId == null

@@ -35,6 +35,7 @@ import 'core/services/wakelock_service.dart';
 import 'data/models/playlist.dart';
 import 'data/repositories/local_playlist_repository.dart';
 import 'services/cloud/cloud_outbox_runner.dart';
+import 'services/cloud/member_account_policy.dart'; // [Luolin] T-037
 import 'services/lin/lin_data_lifecycle.dart';
 import 'services/lin/lin_format_guard.dart';
 import 'data/repositories/settings_repository.dart';
@@ -171,6 +172,9 @@ Future<(bool, bool, bool, ThemeMode?)> runBootstrap() async {
   // 延迟读取（闭包），登录/切换账号无需重新注册；未登录 → 设备资产 guest。
   // [Luolin] T-015 云操作队列：启动后拉起消费者（失败操作按退避重试）。
   // [Luolin] T-039 数据生命周期：启动后延迟清扫一次 + 每日一次（旁路，失败不影响主流程）。
+  // [Luolin] T-037 剩余：预热酷狗成员账号归属表（切账号后据此灰化）
+  unawaited(MemberAccountStore.load());
+
   LinDataLifecycle.instance.startDaily();
 
   // [Luolin] T-057：预热设备解码能力快照（决定取链时是否降级音质）。

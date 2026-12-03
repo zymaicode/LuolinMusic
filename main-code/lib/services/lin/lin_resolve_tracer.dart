@@ -5,6 +5,7 @@
 
 import 'package:flutter/foundation.dart';
 
+import 'lin_stream_kind.dart';
 import 'luolin_source_service.dart';
 
 /// 一次尝试（成功或失败）的记录
@@ -31,9 +32,12 @@ class LinResolveTrace {
   final String? finalUrl;
   final bool switchedSource;
   final int totalMs;
+  /// [Luolin] T-057：本条的流类型（HLS 不可下载/不支持精确 seek，诊断里要说清）。
+  final LinStreamKind streamKind;
   const LinResolveTrace({required this.songId, required this.title,
     required this.at, required this.attempts, this.finalScriptId,
-    this.finalUrl, required this.switchedSource, required this.totalMs});
+    this.finalUrl, required this.switchedSource, required this.totalMs,
+    this.streamKind = LinStreamKind.file});
 
   bool get ok => finalUrl != null && finalUrl!.isNotEmpty;
   List<LinTraceAttempt> get failures => attempts.where((a) => !a.ok).toList();
@@ -59,6 +63,7 @@ class LinResolveTracer {
       attempts: List.unmodifiable(attempts),
       finalScriptId: result.ok ? result.scriptId : null,
       finalUrl: result.url, switchedSource: switchedSource, totalMs: totalMs,
+      streamKind: result.streamKind,
     );
     _bySong[songId] = trace;
     _recent.insert(0, trace);

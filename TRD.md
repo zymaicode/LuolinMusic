@@ -948,6 +948,25 @@ source_health(provider_id TEXT, platform TEXT, window_start INT, ok INT, fail IN
 - 取链时标记 `streamKind: file | hls`（由 Content-Type / URL 后缀判定）。
 - `hls`：禁用下载；seek 走"仅关键帧"策略；投屏前先转封装（后续）。
 
+#### 31.2.1 实现状态（2026-12-03，T-057 剩余）
+| 项 | 实现 |
+|---|---|
+| `streamKind: file\|hls` 标记 | ✅ `LinStreamKindDetector`：Content-Type 优先（mpegurl / dash+xml），其次 URL 路径后缀（.m3u8/.m3u/.mpd，**先剥 query**）；未知 fail-open 按 file。结果写入 `LinResolveResult.streamKind` 并记入诊断 |
+| hls 禁用下载 | ✅ 能力已提供（`LinStreamKindDetector.isDownloadable`）。**当前 App 内没有洛林歌曲的下载入口**，故天然满足；守卫保留给未来新增下载功能 |
+| seek 仅关键帧 | ⚠️ 未写代码：HLS seek 由 Media3/ExoPlayer 内部按分片处理——**这是播放器行为，不是我们能设的参数**。已在诊断面板标注「seek 按分片」，避免 UI 承诺精确 seek |
+| 投屏前转封装 | ⏳ 后续（无投屏功能，YAGNI） |
+
+#### 31.3.1 焦点策略核查结论（2026-12-03，T-057 剩余）
+**结论：§31.3「外部打断恢复默认继续原源」当前结构上已满足**，无需新增代码。
+
+证据（`player_provider.dart` 全量检索）：
+- 无 `audio_session` / `interruption` / `focusLoss` 相关监听（Dart 侧 0 处）；
+- 无原生 `onAudioFocusChange` 处理（Kotlin 侧 0 处）；
+- 焦点由 just_audio + Media3 内部托管：失焦暂停、得焦恢复，**不经过任何取链路径**；
+- `_resolveAndPlayCurrentSong()` 的 12 个调用点均为：启动恢复、切歌、重试、异常续播——**没有一个是焦点恢复**。
+
+> 因此「听一半跳到另一个源」在当前实现中不可能发生。若将来新增焦点回调，必须复用当前 URL（不得重解析），否则会破坏本节约束。
+
 ### 31.3 音频焦点
 - 外部打断恢复：默认**继续原源**，避免"听一半跳到另一个源"。
 

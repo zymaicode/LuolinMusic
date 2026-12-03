@@ -42,6 +42,8 @@ import 'playing_spectrum_indicator.dart';
 import 'smart_artwork_image.dart';
 import 'song_menu_header.dart';
 import 'song_menu_info_badges.dart';
+import '../services/cloud/member_account_policy.dart'; // [Luolin] T-037 成员账号归属
+import '../services/kugou_api/kugou_api_client.dart';
 import '../services/lin/unplayable_reason.dart'; // [Luolin] T-038 不可用原因/点击引导
 import '../modules/search/search_page.dart'; // [Luolin] T-038 去洛林找同曲
 
@@ -808,6 +810,26 @@ class SongListItem extends StatelessWidget {
     final unplayableReason = linFailText == null
         ? null
         : UnplayableReason.fromLegacyText(linFailText);
+    // [Luolin] T-037 剩余：酷狗成员是**账号资产**，切账号/未登录时灰化并说明原因。
+    // 落雪成员（sourceTag != null）是设备资产，不参与此判断。
+    final String? accountBlockLabel = (() {
+      if (song.sourceTag != null && song.sourceTag!.isNotEmpty) return null;
+      if (!song.isOnline) return null; // 本地文件不是账号资产
+      final uid = KugouApiClient().userid;
+      final cur = (uid == null || uid.isEmpty)
+          ? MemberAccountPolicy.guestAccount
+          : 'kg:' + uid;
+      final access = MemberAccountPolicy.decide(
+        currentAccount: cur,
+        memberHint: MemberAccountStore.hintOf(song.id),
+      );
+      if (!access.blocked) return null;
+      return MemberAccountPolicy.label(
+        access,
+        memberHint: MemberAccountStore.hintOf(song.id),
+        currentAccount: cur,
+      );
+    })();
 
     const imgSize = 52.0; // 正方形封面，不被 ListTile 压缩
 
@@ -895,7 +917,7 @@ class SongListItem extends StatelessWidget {
                     ],
                   ),
                   // [Luolin] T-038：不可用原因标签（PRD F-009 要求灰化必须有原因）
-                  if (unplayableReason != null)
+                  if (accountBlockLabel != null || unplayableReason != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 2),
                       child: Container(
@@ -905,7 +927,7 @@ class SongListItem extends StatelessWidget {
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
-                          unplayableReason.label,
+                          accountBlockLabel ?? unplayableReason!.label,
                           style: textTheme.labelSmall?.copyWith(
                             fontSize: 10,
                             color: colorScheme.onErrorContainer,

@@ -7,6 +7,7 @@ import '../data/repositories/favorites_repository.dart';
 // [Luolin] T-052 洛林成员红心只存本地，绝不写酷狗云（R-1）。
 import '../data/repositories/local_playlist_repository.dart';
 import '../services/cloud/cloud_outbox.dart';
+import '../services/cloud/member_account_policy.dart'; // [Luolin] T-037 成员归属
 import '../services/cloud/cloud_outbox_policy.dart';
 import '../services/kugou_api/kugou_api_client.dart';
 import '../services/kugou_api/kugou_models.dart';
@@ -395,6 +396,8 @@ class FavoritesProvider extends ChangeNotifier {
       // 重新收藏会生成新的歌单记录，旧记录 fileid 作废（否则下次
       // 取消收藏会拿着已删除的旧 fileid 去删，静默失败）
       _favoriteRecordFileIds.remove(song.id);
+      // [Luolin] T-037 剩余：记录该酷狗成员的账号归属（切账号后据此灰化并说明原因）
+      unawaited(MemberAccountStore.record(song.id, _accountId()));
       invalidateCloudFavoriteSongs();
 
       if (isLoggedIn) {

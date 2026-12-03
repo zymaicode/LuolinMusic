@@ -25,6 +25,7 @@ import 'lin_url_probe.dart';
 import 'lin_dispatch_scheduler.dart'; // [Luolin] 智能调度
 import 'lin_format_guard.dart'; // [Luolin] T-057 设备解码能力
 import 'lin_debug_overrides.dart'; // [Luolin] T-059 故障注入
+import 'lin_stream_kind.dart'; // [Luolin] T-057 流类型
 import 'lin_source_blocklist.dart'; // [Luolin] T-062 歌曲×源负反馈
 
 /// 取链失败分类（与 TRD §5 失败分类对齐）。
@@ -48,6 +49,8 @@ class LinResolveResult {
   final int elapsedMs;
   final LinFailKind? failure;
   final String? failureDetail;
+  /// [Luolin] T-057：本条的流类型（file / hls）。HLS 不可下载、不支持精确 seek。
+  final LinStreamKind streamKind;
   // [Luolin] F-017：本次取链的各源失败尝试（供诊断解释）
   final List<String> attemptLog;
 
@@ -59,6 +62,7 @@ class LinResolveResult {
     this.url,
     this.failure,
     this.failureDetail,
+    this.streamKind = LinStreamKind.file,
     this.attemptLog = const <String>[],
   });
 
@@ -516,6 +520,9 @@ class LuolinSourceService {
               winner.complete(LinResolveResult(
                 platform: platform, quality: effectiveQ, scriptId: id,
                 url: url, elapsedMs: sw.elapsedMilliseconds,
+                // [Luolin] T-057：按 Content-Type 与 URL 后缀判定流类型
+                streamKind: LinStreamKindDetector.detect(
+                  url: url, contentType: probe.contentType),
                 attemptLog: List.unmodifiable(failLog), // [Luolin] F-017
               ));
             }

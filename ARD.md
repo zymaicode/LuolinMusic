@@ -63,7 +63,7 @@
 
 | T-036 | F-025 歌词行选中播放（两级确认+跟随状态机） | PRD F-025 / TRD §32 | ✅ 已完成 | AppleLyricsView+LyricsView双组件接入twoStepSeek：单击选中(暂停跟随/豁免回弹)+行尾播放按钮+无障碍语义；默认启用、尊重doubleTapToJump设置；analyze通过 |
 | T-096 | F-027 音源治理可视化面板 | PRD F-027 | ✅ 已完成 | LinGovernancePage三模块可视化：音源池(源卡+平台chips+启停开关+成功率)、健康度(源×平台二维成功率/连败/熔断/待验证)、候选池(Recording分组+副本/评分/来源+清理)；三模块补只读快照接口(不污染_health)；真机三模块全验证；gate-check 4门全绿 |
-| T-037 | 账号模型与数据归属 | TRD §18 | ✅ 已完成（核心） | 2026-12-03：Playlist.ownerAccount(guest=设备资产恒可见/kg:<uid>=账号资产)；loadAll按可见性过滤+showOtherAccounts开关；内部写一律_fullList防丢他人歌单(7单测含回归)；切账号清FavoriteListsCache；adopt接管。未做：酷狗成员灰化标签、双端同步 |
+| T-037 | 账号模型与数据归属 | TRD §18 | ✅ 已完成 | 2026-12-03（核心）：ownerAccount+账号过滤+_fullList防丢+清云缓存+adopt。2026-12-03（剩余）：MemberAccountPolicy(未登录→需登录账号/归属不符→需登录账号X/无归属→放行不误伤)+MemberAccountStore(收藏时记归属,上限500,只存元数据)+列表项灰化标签。未做:双端同步account_id(F-010未启动) |
 | T-038 | 灰化原因标签与多次点击引导 | PRD F-009 | ✅ 已完成 | 2026-12-03：UnplayableReason 6类归一(失败码+旧文本兜底);列表项显示灰化原因标签;点击分级(1静默/2轻提示/3面板);面板含去洛林找同曲+不再提示(负向记忆持久化);长按沿用原菜单。11单测 |
 | T-039 | 数据生命周期 | TRD §19 | ✅ 已完成 | 2026-12-03：LinDataLifecycle统一sweep(候选/黑名单/outbox/体积)+启动与每日定时+审计留痕;blocklist.purgeExpired,outbox.compact;50MB只告警不删;4单测 |
 | T-040 | 备份包导出/导入 + 结构版本迁移 | TRD §19.2 | 待开始 | 与同步分开 |
@@ -87,7 +87,7 @@
 | T-055 | 导入源生命周期（本地存储/更新确认/启停/审计） | TRD §28 | ✅ 已完成 | 2026-12-03：LinSourceRegistry(sourceUrl/sha256/version/体积元数据)+LinSourceUpdateService(重下载→结构校验→运行时验证→差异弹窗→用户确认才落盘,禁静默)+启停持久化+审计串联；文件导入明确提示无法检查更新；7单测通过 |
 | T-056 | 搜索交互细节 | TRD §29 | ✅ 已完成（核心） | 2026-12-03：防抖300ms/源内去重跨源不合并/着色预算15条6s(不写健康度)/全源重试入口(仅失败平台出现,每会话1次)。5单测。未做:显式全源搜索的账号态扩展 |
 
-| T-057 | 音频层兼容 | TRD §31 | ✅ 已完成（核心） | 2026-12-03：LinFormatGuard按设备解码能力降级音质(flac24bit→flac→320k),三态unknown不塌陷fail-open;新增LinFailKind.deviceUnsupported不计健康度;启动预热缓存快照。7单测。未做:HLS标记(§31.2)、焦点策略 |
+| T-057 | 音频层兼容（解码能力硬过滤 / HLS 标记 / 焦点策略） | TRD §31 | ✅ 已完成 | 2026-12-03（首轮）：LinFormatGuard设备解码降级+deviceUnsupported不计健康度。2026-12-03（剩余）：LinStreamKindDetector(Content-Type优先/URL后缀剥query/fail-open)+streamKind写入取链结果与诊断面板+HLS禁下载守卫；§31.3焦点策略核查确认结构上已满足(无重解析路径,已留证据)。未做:HLS投屏转封装(无投屏功能) |
 | T-058 | SQLite 单写者 + 歌单 revision CAS + 导入串行 | TRD §32 | 待开始 | 架构决定 |
 | T-059 | 开发者调试面板 | TRD §33 | ✅ 已完成（核心） | 2026-12-03：音源治理行长按进面板;治理现状(候选/黑名单/队列/存储/时钟/账号);重置类6项;LinDebugOverrides故障注入(net/gone/srv/rate/auth/right/empty,默认关闭且接入resolve);6单测。未做:诊断包导出/三档清数据/账号态切换 |
 | T-060 | 双轨分发（版本号/versionCode/schema 降级保护） | TRD §30.1-30.2 | 待开始 | beta 领先 1~2 版 |
@@ -143,7 +143,7 @@
 | T-094 | 候选池接入播放失败再生 | PRD F-005/F-012 / T-011 | ✅ 已完成 | 搜索结果两两归池(同身份+同variant)；失败灰化标签显示'另有N个同曲候选源'；**只提示不自动切换(R-2)** |
 | T-095 | 存活等级 SQLite 持久化（schema版本+单向升级） | TRD §6/T-012 | ✅ 已完成 | LinGovernanceDb(lin_governance.db,schema v1单向升级)；bootstrap冷启loadInto+事件驱动saveLevel；重启不丢 |
 | T-052 | "我喜欢"系统歌单（混合成员+云端收藏分离） | PRD §4.11 | ✅ 已完成 | LocalPlaylistRepository加sys:favorite(洛林成员完整快照仅本地)；toggleFavorite洛林分支**绝不调addPlaylistTracks(R-1)**；真机红心实心+云写0次  **2026-12-02 补完**：`我喜欢`详情页(PlaylistPage id=sys:favorite)合并显示洛林成员——`_linFavSongs` 前置拼接+来源徽章如实标注+计数含洛林+云端失败时不再误报「加载失败」/不再同时显示空态；6单测(酷狗不入本地/去重/同曲异源各存/移出不删他人/完整快照持久化)。 |
-| T-037 | 账号模型与数据归属 | TRD §18 | ✅ 已完成（核心） | 2026-12-03：Playlist.ownerAccount(guest=设备资产恒可见/kg:<uid>=账号资产)；loadAll按可见性过滤+showOtherAccounts开关；内部写一律_fullList防丢他人歌单(7单测含回归)；切账号清FavoriteListsCache；adopt接管。未做：酷狗成员灰化标签、双端同步 |
+| T-037 | 账号模型与数据归属 | TRD §18 | ✅ 已完成 | 2026-12-03（核心）：ownerAccount+账号过滤+_fullList防丢+清云缓存+adopt。2026-12-03（剩余）：MemberAccountPolicy(未登录→需登录账号/归属不符→需登录账号X/无归属→放行不误伤)+MemberAccountStore(收藏时记归属,上限500,只存元数据)+列表项灰化标签。未做:双端同步account_id(F-010未启动) |
 | T-030 | 智能歌单导入-解析层（复用LX songList） | PRD F-021 / TRD §14 | ✅ 已完成 | entry.js加getPlaylist re-export(不改vendor源码)+重建bundle+__linSongList桥+LinRuntime+Dart解析服务；真机粘贴QQ链接解析晨跑活力站35首 |
 | T-031 | 智能歌单导入-向导UI（预览/落点/报告） | PRD F-021 | ✅ 已完成 | 导入页第三Tab「洛林链接」：歌单名(三方原名可改)+源四模式+逐首勾选；酷狗探测35首中33有源默认勾选正确；新建本地混合歌单；真机端到端通过 |
 
