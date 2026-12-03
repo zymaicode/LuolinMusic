@@ -889,6 +889,15 @@ source_health(provider_id TEXT, platform TEXT, window_start INT, ok INT, fail IN
 - 设备能力来源：复用 md3 的 `audio_decoder_capabilities.dart`（26KB，已实现探测）。
 - 过滤掉的候选不参与健康度统计（避免"设备不支持"被记成"源故障"）。
 
+#### 31.1.1 实现状态（2026-12-03，T-057 + T-062）
+| 规则 | 实现 |
+|---|---|
+| 格式硬过滤（设备解码能力） | ✅ `LinFormatGuard`：取链时按 `audio_decoder_capabilities` 快照**降级**音质（flac24bit→flac→320k），避免取到本机解不了的格式。**fail-open**：快照缺失/格式未知/位深 unknown 一律放行（三态不塌陷） |
+| 歌曲×源黑名单 | ✅ `LinSourceBlocklist`：按 (songId, scriptId) 记失败，连续 3 次进入 7 天屏蔽；成功一次即清除；`resolve(songId:)` 过滤黑名单候选 |
+| 过滤掉的候选不计健康度 | ✅ 设备明确不支持时直接跳过并 `failLog`，**不调 recordFail**；新增 `LinFailKind.deviceUnsupported` |
+| 快照来源 | ⚠️ 读本地缓存快照（启动预热）。首次安装未探测过时为空 → 全部 fail-open；用户打开「音频解码能力」页触发一次探测后长期有效 |
+| 用户音质上限（软偏好） | ⏳ 未实现（依赖设置项，属 F-013 音质设置范围） |
+
 ### 31.2 流类型
 - 取链时标记 `streamKind: file | hls`（由 Content-Type / URL 后缀判定）。
 - `hls`：禁用下载；seek 走"仅关键帧"策略；投屏前先转封装（后续）。

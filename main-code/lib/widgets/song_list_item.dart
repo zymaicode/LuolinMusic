@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dpad/dpad.dart';
 import 'package:flutter/gestures.dart' show TapGestureRecognizer;
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
@@ -40,6 +42,8 @@ import 'playing_spectrum_indicator.dart';
 import 'smart_artwork_image.dart';
 import 'song_menu_header.dart';
 import 'song_menu_info_badges.dart';
+import '../services/lin/unplayable_reason.dart'; // [Luolin] T-038 不可用原因/点击引导
+import '../modules/search/search_page.dart'; // [Luolin] T-038 去洛林找同曲
 
 /// 「复制歌名与歌手」写入剪贴板的文本（格式：`歌名 - 歌手`）。
 ///
@@ -632,6 +636,63 @@ class SongListItem extends StatelessWidget {
     );
   }
 
+  /// [Luolin] T-038 点击已灰化的歌：分级引导（PRD F-009）。
+  /// 第 1 次静默（可能是误触，不打扰）、第 2 次轻提示、第 3 次起给引导面板。
+  /// 用户选「不再提示」后永久静默，但原因标签仍然显示。
+  Future<void> _handleUnplayableTap(
+      BuildContext context, UnplayableReason reason) async {
+    final level = await TapGuideService.instance.onTap(song.id);
+    if (level == TapGuideLevel.silent) return;
+    if (!context.mounted) return;
+    if (level == TapGuideLevel.hint) {
+      showToast('${reason.label}：${song.displayName}');
+      return;
+    }
+    await _showUnplayableSheet(context, reason);
+  }
+
+  Future<void> _showUnplayableSheet(
+      BuildContext context, UnplayableReason reason) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetCtx) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            leading: const Icon(Icons.info_outline),
+            title: Text(reason.label),
+            subtitle: Text(song.displayName, maxLines: 1, overflow: TextOverflow.ellipsis),
+          ),
+          const Divider(height: 1),
+          ListTile(
+            leading: const Icon(Icons.search),
+            title: const Text('在洛林源找同曲'),
+            subtitle: const Text('保留歌名与歌手，不做清洗'),
+            onTap: () {
+              final q = song.artist.isNotEmpty
+                  ? '${song.displayName} ${song.artist}'
+                  : song.displayName;
+              Navigator.pop(sheetCtx);
+              Navigator.push(context,
+                  MaterialPageRoute(builder: (_) => SearchPage(initialQuery: q)));
+            },
+          ),
+          ListTile(
+            leading: const Icon(Icons.volume_off_outlined),
+            title: const Text('不再提示这首歌'),
+            subtitle: const Text('原因标签仍会保留，只是不再打断你'),
+            onTap: () async {
+              await TapGuideService.instance.decline(song.id);
+              if (sheetCtx.mounted) Navigator.pop(sheetCtx);
+              showToast('已记住，不再提示');
+            },
+          ),
+          const SizedBox(height: 8),
+        ]),
+      ),
+    );
+  }
+
   /// 标记「不感兴趣」（加入歌曲黑名单）。未拉满时先全量拉取防重复标记；
   /// 已存在则提示管理入口。登录态由调用处（菜单仅在在线歌曲出现）与此处共同把关。
   Future<void> _markSongBlacklist(BuildContext context) async {
@@ -741,12 +802,29 @@ class SongListItem extends StatelessWidget {
                 ));
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
+    // [Luolin] T-038：该曲当前是否被标记为不可用（灰化 + 原因标签）。
+    final linFailText = context.select<PlayerProvider, String?>(
+        (p) => p.linFailureOf(song.id));
+    final unplayableReason = linFailText == null
+        ? null
+        : UnplayableReason.fromLegacyText(linFailText);
 
     const imgSize = 52.0; // 正方形封面，不被 ListTile 压缩
 
     // 行级震动只挂在真实存在的手势回调上：原回调为空时保持 InkWell 不可点，
     // 不给「本就没有点击行为」的行凭空加一次震动。
-    final tapHandler = isSelectMode ? onSelectToggle : onTap;
+    // [Luolin] T-038：已灰化的歌不是「点一下弹窗」，而是分级——
+    // 第 1 次静默（不打扰，可能是误触）、第 2 次轻提示、第 3 次才给引导面板。
+    final VoidCallback? baseTap = isSelectMode ? onSelectToggle : onTap;
+    final VoidCallback? tapHandler = baseTap == null
+        ? null
+        : () {
+            if (unplayableReason == null) {
+              baseTap();
+              return;
+            }
+            unawaited(_handleUnplayableTap(context, unplayableReason));
+          };
     final longPressHandler = onLongPress;
 
     // 副标题样式：可点分支与纯文本分支共用，保证行高/配色完全一致。
@@ -816,6 +894,25 @@ class SongListItem extends StatelessWidget {
                       ],
                     ],
                   ),
+                  // [Luolin] T-038：不可用原因标签（PRD F-009 要求灰化必须有原因）
+                  if (unplayableReason != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                        decoration: BoxDecoration(
+                          color: colorScheme.errorContainer.withValues(alpha: 0.6),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          unplayableReason.label,
+                          style: textTheme.labelSmall?.copyWith(
+                            fontSize: 10,
+                            color: colorScheme.onErrorContainer,
+                          ),
+                        ),
+                      ),
+                    ),
                   const SizedBox(height: 2),
                   subtitleOverride ??
                       ((onArtistTap == null && onAlbumTap == null)

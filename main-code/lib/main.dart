@@ -35,6 +35,7 @@ import 'core/services/wakelock_service.dart';
 import 'data/models/playlist.dart';
 import 'data/repositories/local_playlist_repository.dart';
 import 'services/cloud/cloud_outbox_runner.dart';
+import 'services/lin/lin_format_guard.dart';
 import 'data/repositories/settings_repository.dart';
 import 'services/kugou_api/kugou_api_client.dart';
 import 'providers/theme_provider.dart';
@@ -168,6 +169,10 @@ Future<(bool, bool, bool, ThemeMode?)> runBootstrap() async {
   // [Luolin] T-037 数据归属：把「当前账号」注入本地歌单仓储。
   // 延迟读取（闭包），登录/切换账号无需重新注册；未登录 → 设备资产 guest。
   // [Luolin] T-015 云操作队列：启动后拉起消费者（失败操作按退避重试）。
+  // [Luolin] T-057：预热设备解码能力快照（决定取链时是否降级音质）。
+  // 读的是本地缓存快照（不触发重新探测），失败按 fail-open 放行。
+  unawaited(LinFormatGuard.warmUp());
+
   CloudOutboxRunner.instance.start();
   LocalPlaylistRepository.accountResolver = () {
     final uid = KugouApiClient().userid;

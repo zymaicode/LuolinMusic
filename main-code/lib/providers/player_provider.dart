@@ -4633,6 +4633,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
       platform: platform,
       musicInfo: musicInfo,
       quality: wantedQ,
+      songId: song.id, // [Luolin] T-062 负反馈键
     );
     if (res.ok) {
       debugPrint('[LinPlay] ' + song.id + ' via ' + res.scriptId + ' (' + res.elapsedMs.toString() + 'ms) url=' + (res.url ?? ''));
@@ -4686,6 +4687,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
       LinFailKind.srv  => '源服务异常',
       LinFailKind.rate => '稍后再试',
       LinFailKind.right => '该源需更高权益',
+      LinFailKind.deviceUnsupported => '本机不支持该音质',
       null => '该源暂不可用',
     };
     if (!silent) {
@@ -4721,6 +4723,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
       try {
         final res = await LuolinSourceService.instance.resolve(
           platform: platform, musicInfo: info, quality: quality,
+          songId: song.id, // [Luolin] T-062 负反馈键
         ).timeout(const Duration(seconds: 6));
         if (res.ok) {
           debugPrint('[LinSwitch] ' + song.id + ' 自动切源→' + (cand.sourceTag ?? '?') +

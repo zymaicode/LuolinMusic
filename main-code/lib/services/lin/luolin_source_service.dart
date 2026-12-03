@@ -23,6 +23,8 @@ import '../kugou_api/kugou_models.dart';
 import '../lin/lin_runtime.dart';
 import 'lin_url_probe.dart';
 import 'lin_dispatch_scheduler.dart'; // [Luolin] 智能调度
+import 'lin_format_guard.dart'; // [Luolin] T-057 设备解码能力
+import 'lin_source_blocklist.dart'; // [Luolin] T-062 歌曲×源负反馈
 
 /// 取链失败分类（与 TRD §5 失败分类对齐）。
 enum LinFailKind {
@@ -32,6 +34,7 @@ enum LinFailKind {
   srv,   // 源服务异常（5xx / 503）
   rate,  // 限流
   right, // 权益不足（不算源故障，不计健康度）
+  deviceUnsupported, // 本机解码不了该格式（不算源故障，不计健康度）
   none,  // 无源支持该平台/音质
 }
 
@@ -303,7 +306,10 @@ class LuolinSourceService {
         if (r > _qualityRank.indexOf(best)) best = q;
       }
     }
-    return best;
+    // [Luolin] T-057：再按**设备解码能力**降级。
+    // 否则会取到本机解不了的格式（如 flac24bit），解码失败后被误记成源故障、
+    // 连续 3 次就把一个本来好用的源熔断。
+    return LinFormatGuard.downgrade(best);
   }
 
   /// [Luolin] 巡检探活（T-081）：单独探测某个源某平台能否取到可播 URL。
@@ -392,6 +398,8 @@ class LuolinSourceService {
     required String platform,
     required Map<String, dynamic> musicInfo,
     String quality = '128k',
+    /// [Luolin] T-062 负反馈键：缺省（null/空）时不做歌曲级黑名单过滤。
+    String? songId,
   }) async {
     final sw = Stopwatch()..start();
 
@@ -414,8 +422,14 @@ class LuolinSourceService {
     // [Luolin] 并发抢答（T-022 / TRD §7.3）：同 platform 多源并发，
     // 首个「内容级探测通过」者获胜，其余在途回包由 callId 机制丢弃。
     // 只在同一 platform 内抢答，不跨平台借用（R-2）。
+    // [Luolin] T-062：歌曲×源负反馈——这首歌在这个源上反复失败过就先不试它，
+    // 避免每次播放都白等一轮（健康度是按源聚合的，感知不到单曲维度的失败）。
+    final blocked = (songId == null || songId.isEmpty)
+        ? const <String>{}
+        : await LinSourceBlocklist.instance.blockedScripts(songId);
     final usable = <String>[];
     for (final id in candidates) {
+      if (blocked.contains(id)) continue;
       if (healthOf(id, platform).isOpen) continue;
       usable.add(id);
       if (usable.length >= 4) break; // [Luolin] 并发上限4（5源里剔除熔断，给可用源更多机会）
@@ -437,6 +451,13 @@ class LuolinSourceService {
         final h = healthOf(id, platform);
         // [Luolin] 按源实际支持质量取链（请求hires但源只到flac→用flac，R-3不虚标）
         final effectiveQ = _bestQualityFor(id, platform, quality);
+        // [Luolin] T-057/T-062：设备明确解不了该格式 → 直接跳过，**不记源健康度**
+        // （TRD §31.1：过滤掉的候选不参与健康度统计，避免「设备不支持」被记成「源故障」）
+        if (LinFormatGuard.canDecode(effectiveQ) == false) {
+          failLog.add('$id: 本机不支持 $effectiveQ');
+          debugPrint('[Lin] $id 跳过：本机无法解码 $effectiveQ');
+          return;
+        }
         try {
           final remain = deadline.difference(DateTime.now()).inMilliseconds;
           if (remain <= 0) return;
@@ -450,6 +471,9 @@ class LuolinSourceService {
           if (url == null) {
             final e = res['error']?.toString() ?? '未返回 URL';
             h.recordFail(); failLog.add('$id: $e');
+            if (songId != null && songId.isNotEmpty) {
+              unawaited(LinSourceBlocklist.instance.recordFailure(songId, id));
+            }
             debugPrint('[Lin] $id $platform/$quality 失败: $e');
             return;
           }
@@ -461,12 +485,18 @@ class LuolinSourceService {
           if (!probe.ok) {
             final e = '探测失败: ${probe.verdict.name} (${probe.status})';
             h.recordFail(); failLog.add('$id: $e');
+            if (songId != null && songId.isNotEmpty) {
+              unawaited(LinSourceBlocklist.instance.recordFailure(songId, id));
+            }
             debugPrint('[Lin] $id $platform/$quality $e');
             return;
           }
           if (!settled) {
             settled = true;
             h.recordOk();
+            if (songId != null && songId.isNotEmpty) {
+              unawaited(LinSourceBlocklist.instance.recordSuccess(songId, id));
+            }
             if (!winner.isCompleted) {
               winner.complete(LinResolveResult(
                 platform: platform, quality: effectiveQ, scriptId: id,
