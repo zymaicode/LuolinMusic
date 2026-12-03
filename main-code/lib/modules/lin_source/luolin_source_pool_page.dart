@@ -19,6 +19,8 @@ import '../../services/lin/lin_probe_all_service.dart'; // [Luolin] 一键探测
 import '../../services/lin/lin_source_validator.dart'; // [Luolin] T-045 导入校验
 import '../../services/lin/lin_source_verifier.dart'; // [Luolin] T-045 运行时验证
 import '../../services/lin/lin_source_audit.dart'; // [Luolin] T-045 审计
+import '../../services/lin/lin_source_registry.dart'; // [Luolin] T-055 导入源注册表
+import '../../services/lin/lin_source_update_service.dart'; // [Luolin] T-055 更新检查
 import '../../data/repositories/candidate_pool.dart'; // [Luolin] 逐歌候选池
 import '../settings/settings_group_heading.dart';
 
@@ -288,6 +290,10 @@ class _LuolinSourcePoolPageState extends State<LuolinSourcePoolPage> {
         }
         final safe = info.name.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
         await File(dir.path + '/' + safe + '.js').writeAsString(text);
+        await LinSourceRegistry.record(LinSourceRecord(
+          sourceId: id, sourceUrl: '', name: info.name, version: info.version,
+          sizeBytes: info.sizeBytes, sha256: info.sha256, importedAt: DateTime.now(),
+        ));
         await LinSourceAudit.log(LinAuditAction.importFile,
             sourceId: id, name: info.name, sizeBytes: info.sizeBytes,
             sha256: info.sha256, detail: '平台=${ver.platforms.join(',')}');
@@ -380,6 +386,10 @@ class _LuolinSourcePoolPageState extends State<LuolinSourcePoolPage> {
       final safe = info.name.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
       final dir = await _importDir();
       await File(dir.path + '/' + safe + '.js').writeAsString(text);
+      await LinSourceRegistry.record(LinSourceRecord(
+        sourceId: id, sourceUrl: url, name: info.name, version: info.version,
+        sizeBytes: info.sizeBytes, sha256: info.sha256, importedAt: DateTime.now(),
+      ));
       await LinSourceAudit.log(LinAuditAction.importUrl,
           sourceId: id, name: info.name, sizeBytes: info.sizeBytes,
           sha256: info.sha256, detail: '平台=' + ver.platforms.join(',') + ' 来源=' + url);
@@ -431,6 +441,7 @@ class _LuolinSourcePoolPageState extends State<LuolinSourcePoolPage> {
       LuolinSourceService.instance.unregister(e.id);
       setState(() => _entries.remove(e));
       await _persistState();
+      await LinSourceRegistry.remove(e.id);
       await LinSourceAudit.log(LinAuditAction.delete,
           sourceId: e.id, name: e.displayName, sizeBytes: e.sizeBytes);
       _toast('已删除');
@@ -468,6 +479,56 @@ class _LuolinSourcePoolPageState extends State<LuolinSourcePoolPage> {
     unawaited(_persistState());
   }
   Future<void> _update(_SourceEntry e) async {
+    // [Luolin] T-055 导入源更新：按注册表里的来源地址检查，**必须用户确认**（禁止静默更新）。
+    if (!e.isBuiltin) {
+      setState(() => _busy = true);
+      final check = await LinSourceUpdateService.check(sourceId: e.id);
+      if (!mounted) return;
+      setState(() => _busy = false);
+      if (!check.ok) {
+        _toast(check.error);
+        await _probe(e);
+        return;
+      }
+      if (!check.hasUpdate) {
+        _toast('已是最新${check.newInfo != null && check.newInfo!.version.isNotEmpty ? '（v${check.newInfo!.version}）' : ''}');
+        await _probe(e);
+        return;
+      }
+      final confirm = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('发现新版本'),
+          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('「${e.displayName}」可更新，差异如下：', style: const TextStyle(fontSize: 13)),
+            const SizedBox(height: 8),
+            for (final line in check.diffLines)
+              Padding(padding: const EdgeInsets.symmetric(vertical: 1),
+                child: Text('· ' + line, style: const TextStyle(fontSize: 12))),
+            const SizedBox(height: 8),
+            const Text('更新会用新脚本覆盖当前文件；已下载的歌曲不受影响。',
+              style: TextStyle(fontSize: 11)),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('取消')),
+            FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('更新')),
+          ],
+        ),
+      );
+      if (confirm != true) return;
+      setState(() => _busy = true);
+      final applied = await LinSourceUpdateService.apply(
+        sourceId: e.id,
+        filePath: e.assetPath ?? '',
+        check: check,
+        name: e.displayName,
+      );
+      if (!mounted) return;
+      setState(() => _busy = false);
+      _toast(applied ? '已更新到新版本' : '更新失败，已保留原脚本');
+      if (applied) { await _reload(); } else { await _probe(e); }
+      return;
+    }
     // [Luolin] 内置源：先强制拉最新脚本缓存，再重载（asset快照→在线最新版）
     if (e.isBuiltin && LinSourceUpdater.urls.containsKey(e.fileName.replaceAll('.js',''))) {
       final n = await LinSourceUpdater.instance.refreshAll(force: true);

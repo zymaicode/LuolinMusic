@@ -530,6 +530,8 @@ SourceProvider {
 | 调用频率上限 + 熔断 | ✅ `LinRuntime._allowScriptCall()`：单脚本 120 次/分钟，超限冷却 20s 并直接返回失败（不进 JS） |
 | 内存上限 | ⚠️ **未实现**：Dart 侧无法对 WebView JS 堆设硬上限。缓解手段是体积上限 4MB + 频率限制；若后续需硬限，应改为独立 WebView worker + 超时销毁 |
 | 审计日志 | ✅ `LinSourceAudit`：导入/链接导入/更新/删除/启停/拒绝 全记录，SharedPreferences 环形保留 200 条，**只记元数据不记歌曲与个人信息**（铁律 3） |
+| **更新确认（T-055）** | ✅ `LinSourceRegistry` 记录来源地址/hash/version/体积；`LinSourceUpdateService` 重新下载→结构校验→**运行时验证**→差异摘要弹窗→用户点「更新」才落盘→更新注册表+审计。**禁止静默更新**。文件导入无来源地址时明确提示「无法检查更新」 |
+| 启停持久化 | ✅ `luolin_source_disabled`（已有）+ 启停写审计 |
 ### 22.4 兼容层版本与脚本校验（已按上游更正）
 > 更正：本项目早期文档中的 `apiVersion` 字段**上游不存在**，属误记，已删除。
 
