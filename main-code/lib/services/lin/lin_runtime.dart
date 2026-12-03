@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'lin_source_validator.dart';
+import 'clock_skew_service.dart'; // [Luolin] T-047 时钟校正
 import 'dart:convert';
 import 'dart:io';
 
@@ -255,6 +256,8 @@ class LinRuntime {
       final respBytes = await resp.fold<List<int>>(<int>[], (p, e) => p..addAll(e));
       final respHeaders = <String, String>{};
       resp.headers.forEach((name, values) => respHeaders[name] = values.join(', '));
+      // [Luolin] T-047：用服务端 Date 头校正本地时钟（直链有效期判断依赖它）
+      ClockSkewService.instance.calibrateFromHeaders(respHeaders);
       // 两条**同时**返回：
       //   body        文本（.text()/.json() 用）
       //   bodyBase64  原始字节（musicSdk 走 Buffer.from(await res.arrayBuffer())，必须有）

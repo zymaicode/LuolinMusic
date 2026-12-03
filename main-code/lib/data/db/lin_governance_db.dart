@@ -12,6 +12,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart'
     show Database, OpenDatabaseOptions, databaseFactoryFfi, sqfliteFfiInit;
 
 import '../../services/lin/lin_alive_state_machine.dart';
+import '../../services/lin/clock_skew_service.dart'; // [Luolin] T-047 时钟校正
 import 'listen_stats_db.dart' show ensureDbFactory;
 
 class LinGovernanceDb {
@@ -103,6 +104,9 @@ class LinGovernanceDb {
 
   // ===== [Luolin] URL跨会话缓存（v2）=====
   static const urlCacheTtl = Duration(minutes: 25);
+  /// [Luolin] T-047：距过期不足这么多秒就当作已过期——提前静默续期，
+  /// 避免「取到直链时还剩 20 秒，播到一半断流」（TRD §24 要求提前 30~60s 刷新）。
+  static const Duration urlRenewAhead = Duration(seconds: 60);
 
   /// 读缓存URL（TTL内有效，跨会话复用），失效返回null。
   Future<String?> getCachedUrl(String songId) async {
@@ -112,8 +116,10 @@ class LinGovernanceDb {
         where: 'song_id = ?', whereArgs: [songId], limit: 1);
       if (rows.isEmpty) return null;
       final created = rows.first['created_at'] as int;
-      if (DateTime.now().difference(
-          DateTime.fromMillisecondsSinceEpoch(created)) > urlCacheTtl) return null;
+      // [Luolin] T-047：用校正后的时钟判断，并提前 renewAhead 视为过期（触发重取）
+      final now = ClockSkewService.instance.now();
+      final age = now.difference(DateTime.fromMillisecondsSinceEpoch(created));
+      if (age > urlCacheTtl - urlRenewAhead) return null;
       return rows.first['url'] as String?;
     } catch (e) { debugPrint('[LinGov] getUrl 失败(忽略): $e'); return null; }
   }

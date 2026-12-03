@@ -90,6 +90,9 @@ import '../services/kugou_api/kugou_api_client.dart';
 import '../services/kugou_api/kugou_models.dart';
 // [Luolin] 同级并列源服务（R35）：洛林条目按 sourceTag 独立取链，不跨源借用酷狗接口。
 import '../services/lin/luolin_source_service.dart';
+import '../services/lin/lin_source_blocklist.dart'; // [Luolin] T-062
+import '../services/lin/restored_queue_verifier.dart'; // [Luolin] T-048
+import '../services/lin/unplayable_reason.dart'; // [Luolin] T-038 原因标签
 
 enum AppLoopMode { off, one, all }
 
@@ -2224,7 +2227,69 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
       // 用户点播放触发 playingStream 再次推送时命中缓存秒显。
       _updateNotification();
       notifyListeners();
+      // [Luolin] T-048：队列已显示，后台再逐条重验（不阻塞 UI）。
+      unawaited(_verifyRestoredQueue());
     } catch (e) {}
+  }
+
+  /// [Luolin] T-048 恢复后后台逐条重验（TRD §25）。
+  /// 顺序：本地文件 > 洛林在线（按 sourceTag 原属平台，不跨源）。
+  /// 约束：不阻塞 UI（先显示再验）、不产生云端写入、失败只灰化不删（R-5）。
+  Future<void> _verifyRestoredQueue() async {
+    // 让当前曲的取链先跑完，避免和恢复播放抢带宽。
+    await Future<void>.delayed(const Duration(seconds: 3));
+    if (_isDisposed) return;
+    final sw = Stopwatch()..start();
+    final targets = RestoredQueueVerifier.pickForVerification(_playlist);
+    var changed = false;
+    for (final s in targets) {
+      if (sw.elapsed > RestoredQueueVerifier.budget) break;
+      if (_isDisposed) break;
+      if (s.isSameIdentity(_currentSong ?? s)) continue; // 当前曲已由恢复流程验过
+      try {
+        switch (RestoredQueueVerifier.classify(s)) {
+          case QueueEntryKind.localFile:
+            final p = s.localPath!;
+            final exists = await File(p).exists();
+            if (!exists) {
+              _markLinFailed(s, UnplayableReason.removedFromPlaylist.label);
+              changed = true;
+            }
+            break;
+          case QueueEntryKind.linOnline:
+            final platform = RestoredQueueVerifier.platformOfSourceTag(s.sourceTag);
+            final info = s.linMusicInfo;
+            if (platform == null || info == null) break;
+            final blocked = await LinSourceBlocklist.instance.blockedScripts(s.id);
+            if (blocked.isNotEmpty) {
+              _markLinFailed(s, UnplayableReason.allSourcesGone.label);
+              changed = true;
+              break;
+            }
+            final res = await LuolinSourceService.instance.resolve(
+              platform: platform,
+              musicInfo: info,
+              quality: '128k',
+              songId: s.id,
+            );
+            if (!res.ok) {
+              _markLinFailed(s, UnplayableReason.fromFailKind(res.failure).label);
+              changed = true;
+            } else {
+              _clearLinFailure(s.id);
+              changed = true;
+            }
+            break;
+          case QueueEntryKind.kugouOnline:
+          case QueueEntryKind.other:
+            break;
+        }
+      } catch (e) {
+        debugPrint('[Restore] 重验 ${s.id} 异常: $e');
+      }
+    }
+    if (changed && !_isDisposed) notifyListeners();
+    debugPrint('[Restore] 队列重验完成: ${targets.length} 条 / ${sw.elapsedMilliseconds}ms');
   }
 
   /// 游标保存节流间隔：播放中每 5s 落盘一次播放位置，直接杀后台最多丢

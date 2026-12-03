@@ -65,7 +65,7 @@
 | T-096 | F-027 音源治理可视化面板 | PRD F-027 | ✅ 已完成 | LinGovernancePage三模块可视化：音源池(源卡+平台chips+启停开关+成功率)、健康度(源×平台二维成功率/连败/熔断/待验证)、候选池(Recording分组+副本/评分/来源+清理)；三模块补只读快照接口(不污染_health)；真机三模块全验证；gate-check 4门全绿 |
 | T-037 | 账号模型与数据归属 | TRD §18 | ✅ 已完成（核心） | 2026-12-03：Playlist.ownerAccount(guest=设备资产恒可见/kg:<uid>=账号资产)；loadAll按可见性过滤+showOtherAccounts开关；内部写一律_fullList防丢他人歌单(7单测含回归)；切账号清FavoriteListsCache；adopt接管。未做：酷狗成员灰化标签、双端同步 |
 | T-038 | 灰化原因标签与多次点击引导 | PRD F-009 | ✅ 已完成 | 2026-12-03：UnplayableReason 6类归一(失败码+旧文本兜底);列表项显示灰化原因标签;点击分级(1静默/2轻提示/3面板);面板含去洛林找同曲+不再提示(负向记忆持久化);长按沿用原菜单。11单测 |
-| T-039 | 数据生命周期（TTL/compaction/50MB 上限） | TRD §19 | 待开始 | 防半年后爆炸 |
+| T-039 | 数据生命周期 | TRD §19 | ✅ 已完成 | 2026-12-03：LinDataLifecycle统一sweep(候选/黑名单/outbox/体积)+启动与每日定时+审计留痕;blocklist.purgeExpired,outbox.compact;50MB只告警不删;4单测 |
 | T-040 | 备份包导出/导入 + 结构版本迁移 | TRD §19.2 | 待开始 | 与同步分开 |
 | T-041 | 歌单组织（文件夹/标签/排序/置顶） | PRD | 待开始 | 产品新功能 |
 | T-042 | 性能预算实测与低端机降级 | TRD §20 | 待开始 | 数值待定 |
@@ -74,8 +74,8 @@
 | T-044 | F-026 音源管理页（源列表/启停/排序/健康度） | PRD F-026 | ✅ 已完成 | **已提升为主导航第 6 个主页面**（2026-11-16 用户定调）；727 行，真机验证通过 |
 | T-045 | 导入源沙箱与兼容层 | TRD §22.3 | ✅ 已完成 | 2026-12-03：LinSourceValidator(上游规则+hash+4MB上限)、LinSourceVerifier(loadScript+init 真验证，不靠正则猜混淆)、_bridgeHttp 网络护栏(仅HTTPS+禁内网/回环/云元数据)、_allowScriptCall 频率护栏(120/min+20s冷却)、LinSourceAudit(导入/拒绝/删除/启停环形200条脱敏)；16单测通过。内存硬上限未实现(已标注) |
 | T-046 | ~~搜索扇出~~ → **双源并列搜索预算与错峰** | TRD §23 | 🔄 进行中 | Android 版已跑通（891ms/4平台）；预算 6s 按冷启动实测校准 |
-| T-047 | 时钟校正与直链提前续期 | TRD §24 | 待开始 | 防断流 |
-| T-048 | 队列恢复重验（本地 > 在线源，按原属源取链） | TRD §25 | 待开始 | 不阻塞 UI |
+| T-047 | 时钟校正与直链提前续期 | TRD §24 | ✅ 已完成 | 2026-12-03：ClockSkewService从Date头校正(>24h拒采),getCachedUrl用校正时间,urlRenewAhead=60s提前续期防断流;6单测 |
+| T-048 | 队列恢复重验 | TRD §25 | ✅ 已完成 | 2026-12-03：RestoredQueueVerifier(本地>洛林在线>酷狗,按sourceTag原属平台不跨源)+_verifyRestoredQueue后台跑(30条/12s预算,不阻塞UI,失败只灰化);5单测 |
 
 | T-049 | ~~搜索渐进扩大（L0~L3）~~ → **双源并列（方案 A）** | TRD §23 | ✅ 已完成（Android） | R35 废止渐进扩大；改为两源并列混排 |
 | T-050 | 取链源与搜索源分层（自定义源仅参与取链） | TRD §22.5 | ✅ 已完成 | 2026-12-03 核查确认：搜索只走 musicSdk bundle(不遍历_caps)；取链按 actions contains musicUrl 过滤。补 debugRegisterCaps 测试缝+6条分层锁死单测；TRD §22.5.1 记录 urlProvider 未落池的原因与替代方案(取链诊断) |
@@ -89,7 +89,7 @@
 
 | T-057 | 音频层兼容 | TRD §31 | ✅ 已完成（核心） | 2026-12-03：LinFormatGuard按设备解码能力降级音质(flac24bit→flac→320k),三态unknown不塌陷fail-open;新增LinFailKind.deviceUnsupported不计健康度;启动预热缓存快照。7单测。未做:HLS标记(§31.2)、焦点策略 |
 | T-058 | SQLite 单写者 + 歌单 revision CAS + 导入串行 | TRD §32 | 待开始 | 架构决定 |
-| T-059 | 开发者调试面板（隐藏入口 + 强制故障注入） | TRD §33 | 待开始 | 开发刚需 |
+| T-059 | 开发者调试面板 | TRD §33 | ✅ 已完成（核心） | 2026-12-03：音源治理行长按进面板;治理现状(候选/黑名单/队列/存储/时钟/账号);重置类6项;LinDebugOverrides故障注入(net/gone/srv/rate/auth/right/empty,默认关闭且接入resolve);6单测。未做:诊断包导出/三档清数据/账号态切换 |
 | T-060 | 双轨分发（版本号/versionCode/schema 降级保护） | TRD §30.1-30.2 | 待开始 | beta 领先 1~2 版 |
 | T-061 | 测试版遥测（脱敏/预览/限流/签名/仅 beta） | TRD §30.3 | 待开始 | 正式版无上传口 |
 | T-062 | 歌曲×源黑名单与候选负反馈 | TRD §31.1 | ✅ 已完成（核心） | 2026-12-03：LinSourceBlocklist按(songId,scriptId)记失败,连续3次→7天屏蔽,成功即清;resolve(songId:)过滤黑名单候选;设备不支持跳过且不计健康度。7单测。未做:用户音质上限软偏好 |

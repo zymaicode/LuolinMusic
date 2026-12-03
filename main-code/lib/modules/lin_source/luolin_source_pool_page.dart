@@ -19,7 +19,8 @@ import '../../services/lin/lin_probe_all_service.dart'; // [Luolin] 一键探测
 import '../../services/lin/lin_source_validator.dart'; // [Luolin] T-045 导入校验
 import '../../services/lin/lin_source_verifier.dart'; // [Luolin] T-045 运行时验证
 import '../../services/lin/lin_source_audit.dart'; // [Luolin] T-045 审计
-import '../../services/lin/lin_source_registry.dart'; // [Luolin] T-055 导入源注册表
+import '../../services/lin/lin_source_registry.dart';
+import 'lin_dev_console_page.dart'; // [Luolin] T-059 调试面板 // [Luolin] T-055 导入源注册表
 import '../../services/lin/lin_source_guidance.dart'; // [Luolin] 步3 引导判定
 import '../../services/lin/lin_source_update_service.dart'; // [Luolin] T-055 更新检查
 import '../../data/repositories/candidate_pool.dart'; // [Luolin] 逐歌候选池
@@ -673,6 +674,8 @@ class _LuolinSourcePoolPageState extends State<LuolinSourcePoolPage> {
                           subtitle: const Text('可视化查看健康度、候选池、音源池并管理'),
                           onTap: () => Navigator.of(context, rootNavigator: true)
                               .pushNamed('/lin_governance'),
+                          // [Luolin] T-059 隐藏入口：长按进开发者调试面板（无可见入口，避免误触）
+                          onLongPress: () => LinDevConsolePage.open(context),
                         ),
                       ),
 

@@ -492,6 +492,16 @@ cloud_op(id, account_id, ...)                            -- ★ 队列必须按�
 - 导入时执行**结构版本迁移**（v1→v2…），迁移失败不覆盖现有数据。
 - 不含候选缓存与健康度（可重建）；不含账号凭据。
 
+### 19.2 实现状态（2026-12-03，T-039）
+| 表 | 保留 | 实现 |
+|---|---|---|
+| `candidate` | 过期即删 | ✅ `CandidatePool.prune()`（内存态，24h TTL） |
+| `source_health` | 滑窗 | ✅ `health_history` 每键只留最近 12 条 |
+| `audit_log` | 上限 | ✅ `lin_source_audit` 环形 200 条（写入时裁剪） |
+| `cloud_op` | 完成 30 天 | ✅ `CloudOutbox.compact()`（完成即删；永久失败留 30 天） |
+| 歌曲×源黑名单 | 到期失效 | ✅ `LinSourceBlocklist.purgeExpired()`（屏蔽到期 / 30 天无更新的冷条目） |
+| 统一清扫入口 | — | ✅ `LinDataLifecycle.sweep()`：启动延迟 25s 一次 + 每日一次；只清可重建数据，**不删用户歌单**（R-5） |
+| 50MB 预算 | — | ⚠️ 只做**观测与告警**（`storageBudgetBytes`），不做强制删除 |
 ## 20. 性能预算（数值待实测校准）
 | 指标 | 目标 |
 |---|---|
@@ -757,6 +767,23 @@ changqing/qdy、ikun/juhe/feichangdao/hyw、suyin/huanyin（不支持 kg）。
 - 处理：以服务端响应 `Date` 头校正本地偏移（记录 `clockSkew`），过期判断使用校正后时间。
 - 提前 **30~60s** 静默刷新即将过期的直链，避免播到一半断（剧本 A 的根因之一）。
 
+#### 24.1 实现状态（2026-12-03，T-047）
+| 规则 | 实现 |
+|---|---|
+| `clockSkew` 校正 | ✅ `ClockSkewService`：从 `_bridgeHttp` 的响应 `Date` 头校正；净偏差 ≥30s 才打日志；**偏差 >24h 拒采**（防错误响应头毒化时钟） |
+| 过期判断用校正时间 | ✅ `LinGovernanceDb.getCachedUrl` 改用 `ClockSkewService.now()` |
+| 提前 30~60s 静默刷新 | ✅ `urlRenewAhead = 60s`：距过期不足 60s 即视为过期，触发重新取链（避免播到一半断流） |
+| HTTP-date 兼容 | ✅ RFC 1123 + RFC 850/asctime 兜底解析 |
+
+#### 25.1 实现状态（2026-12-03，T-048）
+| 规则 | 实现 |
+|---|---|
+| 恢复时逐条重验 | ✅ `_verifyRestoredQueue()`：启动 3s 后后台跑，单次上限 30 条 / 12s 预算 |
+| 本地文件 > 在线源，按原属源 | ✅ `RestoredQueueVerifier`：优先级 localFile(0) > linOnline(1) > kugouOnline(2) > other(3)；洛林条目从 `sourceTag` 解析原平台，**不跨源**（R-2） |
+| 不阻塞 UI | ✅ 先 `notifyListeners()` 显示队列，再 `unawaited` 后台补齐 |
+| 不产生云端写入 | ✅ 全程只读 + 本地灰化标记 |
+| 失败只灰化不删 | ✅ 走 `_markLinFailed`（R-5） |
+
 ## 25. 队列恢复与重验
 - 混合队列持久化后恢复时，**逐条重验**：本地文件 > 在线源（按条目原属源取链，不跨源）。
 - 恢复时不阻塞 UI：先显示队列与灰化状态，后台按 P0/P1 预算补齐。
@@ -918,6 +945,16 @@ source_health(provider_id TEXT, platform TEXT, window_start INT, ok INT, fail IN
 强制某源失败/返回空/返回错误码；模拟 20028 风控；清空或重置健康度/候选池/L3/负反馈；查看当前歌曲候选池与评分明细；触发/解除熔断；切换账号态（游客/账号A/账号B）；导出诊断包（复用 md3 `diagnostic_exporter`）；清数据三档（缓存/歌单/全清）。
 
 ---
+
+#### 33.1 实现状态（2026-12-03，T-059）
+| 能力 | 实现 |
+|---|---|
+| 隐藏入口 | ✅ 洛林音源页「音源治理」行**长按**进入（无可见入口，避免普通用户误触） |
+| 治理现状 | ✅ 候选池/黑名单/云队列/导入注册/自有存储体积/时钟偏差/当前账号 |
+| 重置类（可逆、不碰歌单） | ✅ 重置健康度（`resetHealth` 只清健康度不动脚本）、清候选池、清黑名单、清云队列、重置时钟、立即清扫 |
+| 故障注入 | ✅ `LinDebugOverrides`：按脚本注入 net/gone/srv/rate/auth/right/empty，接入 `resolve` 每源分支。**默认关闭**，关闭时规则不生效且清空 |
+| 导出诊断包 / 三档清数据 | ⏳ 未实现（复用 md3 `diagnostic_exporter` 与清数据入口，属后续） |
+| 切换账号态（游客/A/B） | ⏳ 未实现（需真实账号切换，风险高，留后续） |
 
 ## 34. 平台范围与远期目标（不做死）
 ### 34.1 范围

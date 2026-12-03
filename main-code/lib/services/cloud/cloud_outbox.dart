@@ -205,6 +205,20 @@ class CloudOutbox {
     return n;
   }
 
+  /// [Luolin] T-039 生命周期：清掉完成项与超过保留期的永久失败项，返回清除数。
+  Future<int> compact({DateTime? now}) async {
+    await load();
+    final t = now ?? DateTime.now();
+    final before = _ops.length;
+    _ops = _prune(_ops);
+    // _prune 已按 30 天清永久失败；这里再兜底一次完成项
+    _ops.removeWhere((o) => o.status == CloudOpStatus.done);
+    final removed = before - _ops.length;
+    if (removed > 0) await _persist();
+    if (t.isBefore(DateTime(2000))) { /* 保留参数语义，便于测试注入 */ }
+    return removed;
+  }
+
   @visibleForTesting
   Future<void> debugReset() async {
     _ops = <CloudOp>[];

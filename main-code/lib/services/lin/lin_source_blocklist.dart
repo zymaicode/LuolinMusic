@@ -152,6 +152,23 @@ class LinSourceBlocklist {
         .toSet();
   }
 
+  /// [Luolin] T-039 生命周期：清掉已过屏蔽期/长期未更新的条目，返回清除数。
+  Future<int> purgeExpired({DateTime? now}) async {
+    await load();
+    final t = now ?? DateTime.now();
+    final stale = <String>[];
+    _map.forEach((k, e) {
+      final expired = e.blockedUntil != null && !e.blockedUntil!.isAfter(t);
+      // 未达阈值但 30 天没再失败过：也一并清掉（否则噪声条目长期堆积）
+      final cold = e.blockedUntil == null &&
+          t.difference(e.updatedAt) > const Duration(days: 30);
+      if (expired || cold) stale.add(k);
+    });
+    for (final k in stale) { _map.remove(k); }
+    if (stale.isNotEmpty) await _persist();
+    return stale.length;
+  }
+
   @visibleForTesting
   Future<void> debugReset() async {
     _map.clear();

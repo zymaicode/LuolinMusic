@@ -24,6 +24,7 @@ import '../lin/lin_runtime.dart';
 import 'lin_url_probe.dart';
 import 'lin_dispatch_scheduler.dart'; // [Luolin] 智能调度
 import 'lin_format_guard.dart'; // [Luolin] T-057 设备解码能力
+import 'lin_debug_overrides.dart'; // [Luolin] T-059 故障注入
 import 'lin_source_blocklist.dart'; // [Luolin] T-062 歌曲×源负反馈
 
 /// 取链失败分类（与 TRD §5 失败分类对齐）。
@@ -199,6 +200,12 @@ class LuolinSourceService {
   void disableScript(String id) {
     enabledScripts.remove(id);
     debugPrint('[Lin] disableScript: $id (total=${enabledScripts.length})');
+  }
+
+  /// [Luolin] T-059 调试：只重置健康度（成功率/连败/熔断），不动已加载脚本。
+  void resetHealth() {
+    _health.clear();
+    debugPrint('[Lin] resetHealth：健康度已归零');
   }
 
   /// 清空全部已加载脚本（重新扫描前调用，避免旧能力残留）。
@@ -456,6 +463,14 @@ class LuolinSourceService {
         if (LinFormatGuard.canDecode(effectiveQ) == false) {
           failLog.add('$id: 本机不支持 $effectiveQ');
           debugPrint('[Lin] $id 跳过：本机无法解码 $effectiveQ');
+          return;
+        }
+        // [Luolin] T-059 调试注入：不改代码就能复现「源失败/风控/熔断」等难复现状态
+        final injected = LinDebugOverrides.failKindFor(id);
+        if (injected != null) {
+          h.recordFail();
+          failLog.add('$id: [注入]${injected.name}');
+          debugPrint('[Lin] $id [注入故障] ${injected.name}');
           return;
         }
         try {
