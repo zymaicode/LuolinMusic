@@ -67,6 +67,24 @@ class LyricOffsetLearner {
     debugPrint('[LyricOffset] 学习 ' + song.displayName + ' → ' + offsetMs.toString() + 'ms');
   }
 
+  /// [Luolin] T-027 自动校准合并。
+  /// 语义：**用户手动调整优先**——已学过就不再被自动校准覆盖（用户耳朵比测量准）。
+  /// 未学过则写入自动测得值，让「第二次换源」直接不漂。
+  Future<bool> mergeFromCalibration(Song song, int deltaMs) async {
+    await _ensureLoaded();
+    final id = _recordingId(song);
+    if (_offsets.containsKey(id)) {
+      debugPrint('[LyricOffset] 已有手动值，忽略自动校准 ' + song.displayName);
+      return false;
+    }
+    _offsets[id] = deltaMs;
+    currentOffset.value = deltaMs;
+    if (_offsets.length > _maxEntries) _offsets.remove(_offsets.keys.first);
+    await _persist();
+    debugPrint('[LyricOffset] 自动校准 ' + song.displayName + ' → ' + deltaMs.toString() + 'ms');
+    return true;
+  }
+
   Future<void> _persist() async {
     try {
       final prefs = await SharedPreferences.getInstance();

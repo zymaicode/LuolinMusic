@@ -91,6 +91,8 @@ import '../services/kugou_api/kugou_models.dart';
 // [Luolin] 同级并列源服务（R35）：洛林条目按 sourceTag 独立取链，不跨源借用酷狗接口。
 import '../services/lin/luolin_source_service.dart';
 import '../services/lin/lin_source_blocklist.dart'; // [Luolin] T-062
+import '../services/lin/lyric_offset_calibration.dart'; // [Luolin] T-027
+import '../services/lin/lyric_offset_learner.dart'; // [Luolin] T-027
 import '../services/lin/restored_queue_verifier.dart'; // [Luolin] T-048
 import '../services/lin/unplayable_reason.dart'; // [Luolin] T-038 原因标签
 
@@ -403,6 +405,9 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   Song? _currentSong;
   bool _isPlaying = false;
   Duration _position = Duration.zero;
+
+  /// [Luolin] T-027 换源后的歌词校准窗口；null 表示没有待校准的换源。
+  LyricOffsetCalibration? _lyricCalibration;
   Duration? _failedPlaybackPosition;
   Duration _lastNonZeroPlatformPosition = Duration.zero;
   String? _lastNonZeroPositionSongId;
@@ -2405,6 +2410,30 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     );
   }
 
+  /// [Luolin] T-027：换源成功后开一个校准窗口（expected = 换源那一刻的位置）。
+  /// 只在**跨源切换**时开，普通切歌不开（切歌没有起点差问题）。
+  void _beginLyricCalibration() {
+    _lyricCalibration = LyricOffsetCalibration(
+      expectedMs: _position.inMilliseconds,
+    );
+    debugPrint('[LyricOffset] 开始校准 expected=' + _position.inMilliseconds.toString() + 'ms');
+  }
+
+  /// 喂位置样本；校准成功则写入学习器（用户手动值优先，见 mergeFromCalibration）。
+  void _feedLyricCalibration(int positionMs) {
+    final cal = _lyricCalibration;
+    if (cal == null || cal.done) return;
+    final song = _currentSong;
+    if (song == null) { _lyricCalibration = null; return; }
+    final delta = cal.feed(positionMs);
+    if (delta != null) {
+      _lyricCalibration = null;
+      unawaited(LyricOffsetLearner.instance.mergeFromCalibration(song, delta));
+    } else if (cal.done) {
+      _lyricCalibration = null;
+    }
+  }
+
   void _initStreams() {
     if (_audioService == null || !_audioInitialized) return;
 
@@ -2423,6 +2452,8 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
         }
         // P0: 高频位置更新只同步 positionNotifier，不再全量 notifyListeners，
         // 避免每 200ms 重建所有依赖 PlayerProvider 的 widget（MiniPlayer/封面等）
+        // [Luolin] T-027：换源后的位置连续性校准（治歌词漂移）——只喂样本，不参与播放决策
+        _feedLyricCalibration(position.inMilliseconds);
         _updatePosition(position);
         _updateNotificationPosition();
         // 防抖保存位置（3 秒）
@@ -4794,6 +4825,10 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
           debugPrint('[LinSwitch] ' + song.id + ' 自动切源→' + (cand.sourceTag ?? '?') +
               ' via ' + res.scriptId + ' (' + res.elapsedMs.toString() + 'ms) 用户无感');
           LinAliveStateMachine.instance.evaluate(cand, resolveOk: true);
+
+          // [Luolin] T-027：跨源切换会带进音频起点差（片头静音/前奏被裁），
+          // 这里开一个校准窗口，用位置连续性把偏移量测出来，下次同曲直接不漂。
+          _beginLyricCalibration();
 
           // [Luolin] F-017 记录切源诊断（原源失败→候选成功，用户可解释）
 
