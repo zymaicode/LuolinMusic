@@ -78,8 +78,8 @@
 | T-048 | 队列恢复重验（本地 > 在线源，按原属源取链） | TRD §25 | 待开始 | 不阻塞 UI |
 
 | T-049 | ~~搜索渐进扩大（L0~L3）~~ → **双源并列（方案 A）** | TRD §23 | ✅ 已完成（Android） | R35 废止渐进扩大；改为两源并列混排 |
-| T-050 | 取链源与搜索源分层（自定义源仅参与取链） | TRD §22.5 | 待开始 | 认知修正 |
-| T-051 | user_api 兼容层 surface（request/crypto/buffer/事件） | TRD §22.6 | 待开始 | 第三方脚本可跑 |
+| T-050 | 取链源与搜索源分层（自定义源仅参与取链） | TRD §22.5 | ✅ 已完成 | 2026-12-03 核查确认：搜索只走 musicSdk bundle(不遍历_caps)；取链按 actions contains musicUrl 过滤。补 debugRegisterCaps 测试缝+6条分层锁死单测；TRD §22.5.1 记录 urlProvider 未落池的原因与替代方案(取链诊断) |
+| T-051 | user_api 兼容层 surface | TRD §22.6 | ✅ 已完成（核查） | `assets/lin/lin-runtime.js:305-368` 已提供 request/send/on/EVENT_NAMES/utils.crypto{aesEncrypt,aesDecrypt,rsaEncrypt,randomBytes,md5}/utils.buffer{from,bufToString}/utils.zlib{inflate,inflateRaw}/version 2.0.0/env desktop；Dart 侧桥接 md5/aesEncrypt/aesDecrypt/rsaEncrypt 齐全(`lin_runtime.dart:151-158`，走宿主 Rust /lin/crypto)。已知未实现：zlib.deflate/deflateRaw（Android 抛 not implemented，脚本极少用） |
 | T-052 | "我喜欢"系统歌单（混合成员 + 云端收藏分离） | PRD §4.11 | ✅ 已完成 | 见下方执行表 T-052（红心本地化 11-17 + 详情页合并显示 12-02） |
 
 | T-053 | 命名消歧（酷狗 / 洛林·酷狗）全链路落地 | TRD §26 | 待开始 | UI+文档+日志 |

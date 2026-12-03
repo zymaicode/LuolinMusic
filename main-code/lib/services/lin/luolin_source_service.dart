@@ -232,6 +232,18 @@ class LuolinSourceService {
     return caps;
   }
 
+  /// [测试专用] 直接注入能力表，不经过 WebView。
+  /// 用途：锁定「取链源 = 声明了 musicUrl 的源」这一分层语义（T-050）。
+  @visibleForTesting
+  void debugRegisterCaps(String id, Map<String, dynamic> caps, {bool enabled = true}) {
+    _caps[id] = Map<String, dynamic>.from(caps);
+    if (enabled) {
+      enabledScripts.add(id);
+    } else {
+      enabledScripts.remove(id);
+    }
+  }
+
   /// 该平台是否有可用（已启用且未熔断）的洛林源。
   bool hasSourceFor(String platform) {
     for (final id in _caps.keys) {

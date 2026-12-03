@@ -155,6 +155,25 @@ class LinSourceValidator {
     return null;
   }
 
+  /// 脚本网络目标的放行判定（`LinRuntime._bridgeHttp` 的唯一裁决点）。
+  /// 返回 null 表示放行；否则返回拦截原因（用于日志与测试）。
+  ///
+  /// [hostApiBaseUrl] 是宿主自己的 Rust 服务基址（如 http://127.0.0.1:5xxxx）；
+  /// 它虽在回环段，但属应用自身后端、目标不可被脚本控制，必须放行
+  /// ——否则 `/lin/crypto`（md5/aes/rsa 签名）会被内网护栏拦死，取链全线失败。
+  static String? networkBlockReason(String url, {String hostApiBaseUrl = ''}) {
+    final uri = Uri.tryParse(url);
+    if (uri == null || !uri.hasScheme || uri.host.isEmpty) return 'bad url';
+    final hostApi = Uri.tryParse(hostApiBaseUrl);
+    final isHostApi = hostApi != null &&
+        hostApi.host.isNotEmpty &&
+        uri.host == hostApi.host &&
+        uri.port == hostApi.port;
+    if (isHostApi) return null;
+    if (isPrivateHost(uri.host)) return 'private host blocked: ${uri.host}';
+    return null;
+  }
+
   /// 回环 / 私有网段 / 链路本地 / .local 判定（脚本网络护栏共用）。
   static bool isPrivateHost(String host) {
     final h = host.toLowerCase().trim();

@@ -568,6 +568,19 @@ lx.on('request', async ({ source, action, info }) => {
 | 取链源 | 内置各平台 + 用户导入脚本 | getUrl(+lyric/pic)，**不参与搜索** |
 导入源定位为"**同平台的额外取链者**"：与内置脚本**并列**参与该 platform 取链，谁先成功用谁。候选池条目 = (Recording, source, urlProvider)。
 
+#### 22.5.1 分层实现状态（2026-12-03 核查）
+| 结论 | 证据 |
+|---|---|
+| **搜索不经过脚本**：搜索只调 musicSdk bundle（`runtime.html` 的 `__linSearch` → `window.__linMusicSdk.search`），从不遍历 `_caps` | `assets/lin/runtime.html:419` |
+| **取链只取声明了 `musicUrl` 的源**：`candidatesFor()` 按 `actions contains 'musicUrl'` 过滤 | `services/lin/luolin_source_service.dart:256` |
+| 导入源天然不参与搜索（它只能被 `dispatch(musicUrl)` 调用） | 同上两条共同保证 |
+| 分层语义已用单测锁死，防回归 | `test/services/lin_source_layering_test.dart`（6 条：仅 musicUrl 入候选/无 musicUrl 不入/未启用不入/hasSourceFor 口径一致/音质兜底/平台隔离） |
+| `(Recording, source, urlProvider)` 中的 urlProvider：**仍在取链时确定**，记录在 `LinResolveResult.scriptId` 与取链诊断气泡；未回写到候选池条目 | 现状约束，见下方说明 |
+
+> urlProvider 未落候选池的原因：候选池条目在**搜索阶段**入池，此时尚未取链、无法知道最终由哪个脚本供链；
+> 若强行回写会破坏「同 sourceTag 去重」与不可变快照语义。当前由取链诊断（`lin_resolve_tracer`）承担
+> 「这一条实际是谁取的」的可解释性，满足排障需要。若后续要做「按脚本统计命中率」，应以取链结果为数据源，而不是候选池。
+
 ### 22.6 内置源没有取链能力（已核实，影响架构）
 | 事实 | 证据 |
 |---|---|

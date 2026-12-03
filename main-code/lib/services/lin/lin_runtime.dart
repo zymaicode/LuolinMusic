@@ -215,20 +215,19 @@ class LinRuntime {
     //   ① 协议审计：http 记录但不拦截（kg/kw 搜索接口原生是 http，强制会打死搜索）；
     //   ② 禁止回环/内网/链路本地（防脚本探测本机服务与云元数据 169.254.169.254）。
     // 拦截结果以 403 空体返回给脚本，脚本按其自身逻辑报错，不影响宿主。
-    final guardUri = Uri.tryParse(url);
-    if (guardUri == null || !guardUri.hasScheme || guardUri.host.isEmpty) {
-      debugPrint('[LinRuntime] fetch 拒绝：URL 非法 $url');
-      return jsonEncode(<String, dynamic>{'statusCode': 400, 'statusMessage': 'bad url', 'headers': <String,String>{}, 'bytes': 0, 'body': '', 'bodyBase64': ''});
+    // 裁决集中在 LinSourceValidator.networkBlockReason（可单测），此处只做拦截落地。
+    final blockReason = LinSourceValidator.networkBlockReason(url, hostApiBaseUrl: kugouApiBaseUrl);
+    if (blockReason != null) {
+      debugPrint('[LinRuntime] fetch 拒绝：$blockReason  $url');
+      final code = blockReason == 'bad url' ? 400 : 403;
+      return jsonEncode(<String, dynamic>{'statusCode': code, 'statusMessage': blockReason, 'headers': <String,String>{}, 'bytes': 0, 'body': '', 'bodyBase64': ''});
     }
+    final guardUri = Uri.parse(url);
     // 协议：实测 kg/kw 的搜索接口本身就是 http（search.kuwo.cn、songsearch.kugou.com），
     // 若强制 HTTPS 会直接打死这两个平台的搜索（真机实测拦截 36 次）。
     // 故只记录不拦截；真正的安全边界是下面的内网/回环拦截。TRD §22.3 该条已修订。
     if (guardUri.scheme.toLowerCase() == 'http') {
       debugPrint('[LinRuntime] fetch 明文 http（放行，仅记录）${guardUri.host}');
-    }
-    if (LinSourceValidator.isPrivateHost(guardUri.host)) {
-      debugPrint('[LinRuntime] fetch 拒绝：内网/回环目标 ${guardUri.host}');
-      return jsonEncode(<String, dynamic>{'statusCode': 403, 'statusMessage': 'private host blocked', 'headers': <String,String>{}, 'bytes': 0, 'body': '', 'bodyBase64': ''});
     }
 
     final client = HttpClient()..connectionTimeout = Duration(milliseconds: timeoutMs);

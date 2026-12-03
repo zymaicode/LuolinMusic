@@ -20,6 +20,7 @@ import '../../services/lin/lin_source_validator.dart'; // [Luolin] T-045 导入�
 import '../../services/lin/lin_source_verifier.dart'; // [Luolin] T-045 运行时验证
 import '../../services/lin/lin_source_audit.dart'; // [Luolin] T-045 审计
 import '../../services/lin/lin_source_registry.dart'; // [Luolin] T-055 导入源注册表
+import '../../services/lin/lin_source_guidance.dart'; // [Luolin] 步3 引导判定
 import '../../services/lin/lin_source_update_service.dart'; // [Luolin] T-055 更新检查
 import '../../data/repositories/candidate_pool.dart'; // [Luolin] 逐歌候选池
 import '../settings/settings_group_heading.dart';
@@ -710,6 +711,63 @@ class _LuolinSourcePoolPageState extends State<LuolinSourcePoolPage> {
     );
   }
 
+  /// [Luolin] 步3 导入引导卡：源不够用时给出**可操作出口**（导入/重测），
+  /// 而不是只让用户看一片红色的健康度。文案必须说清「为什么」和「怎么办」。
+  Widget _buildGuidanceCard(
+    ColorScheme cs, {
+    required int okCombos,
+    required int totalCombos,
+    required bool probedEmpty,
+  }) {
+    final reason = LinSourceGuidance.reason(
+      okCombos: okCombos, totalCombos: totalCombos, probedEmpty: probedEmpty);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: cs.tertiaryContainer.withValues(alpha: 0.5),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: cs.outlineVariant.withValues(alpha: .6)),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Icon(Icons.tips_and_updates_outlined, size: 18, color: cs.tertiary),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text('当前可用音源不足',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: cs.onTertiaryContainer)),
+            ),
+          ]),
+          const SizedBox(height: 6),
+          Text(reason, style: TextStyle(fontSize: 11, color: cs.onTertiaryContainer)),
+          const SizedBox(height: 4),
+          Text('社区音源会随服务下线而失效，属正常现象。可以导入新的音源脚本，或先重新探测一次。',
+            style: TextStyle(fontSize: 11, color: cs.onTertiaryContainer.withValues(alpha: .85))),
+          const SizedBox(height: 10),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            FilledButton.icon(
+              onPressed: _busy ? null : () => unawaited(_importFromFile()),
+              icon: const Icon(Icons.file_open_outlined, size: 18),
+              label: const Text('导入音源文件'),
+            ),
+            OutlinedButton.icon(
+              onPressed: _busy ? null : () => unawaited(_importFromUrl()),
+              icon: const Icon(Icons.link, size: 18),
+              label: const Text('从链接导入'),
+            ),
+            if (!_probingAll)
+              TextButton.icon(
+                onPressed: () => unawaited(_runProbeAll()),
+                icon: const Icon(Icons.radar_outlined, size: 18),
+                label: const Text('重新探测'),
+              ),
+          ]),
+        ]),
+      ),
+    );
+  }
+
   /// [Luolin] 三大可视化：洛林源健康仪表 + 音源健康度(矩阵+趋势) + 逐歌候选池。
   /// [Luolin] 三大可视化：洛林源健康仪表 + 音源健康度(矩阵+趋势) + 逐歌候选池。
   /// 数据源：loadedScripts=声明能力(全部源×平台)，healthSnapshot=已探测结果。
@@ -745,7 +803,16 @@ class _LuolinSourcePoolPageState extends State<LuolinSourcePoolPage> {
     final grade = probed.isEmpty ? '● 暂无数据'
         : score >= 80 ? '● 运行良好' : score >= 60 ? '● 基本可用' : '● 需关注';
     final combos = declared.values.fold<int>(0, (n, caps) => n + caps.length);
+    // [Luolin] 步3 导入引导：把「源不够用」变成可操作的自救出口，而不是只显示红字。
+    final okCombos = health.where((h) => (h.totalOk + h.totalFail) > 0 && !h.isOpen && h.successRate >= 0.6).length;
+    final totalCombos = combos;
+    final needHelp = LinSourceGuidance.needed(
+      okCombos: okCombos, totalCombos: totalCombos, probedEmpty: probed.isEmpty);
+    final guidance = needHelp
+        ? _buildGuidanceCard(cs, okCombos: okCombos, totalCombos: totalCombos, probedEmpty: probed.isEmpty)
+        : null;
     return [
+      if (guidance != null) guidance,
       Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 0), child: Row(children: [
         const Text('洛林源健康度', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
         const Spacer(),
