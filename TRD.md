@@ -975,6 +975,20 @@ source_health(provider_id TEXT, platform TEXT, window_start INT, ok INT, fail IN
 | 导出诊断包 / 三档清数据 | ⏳ 未实现（复用 md3 `diagnostic_exporter` 与清数据入口，属后续） |
 | 切换账号态（游客/A/B） | ⏳ 未实现（需真实账号切换，风险高，留后续） |
 
+### 33.2 applicationId 变更决策（2026-12-03，T-064）
+**结论**：只改 `applicationId`，不动 `namespace`。
+
+| 项 | 是否改动 | 原因 |
+|---|---|---|
+| `applicationId` | ✅ 改 | 用户/系统可见的正式标识；发布后不可改，故尽早 |
+| `namespace` | ❌ 不改 | 编译期包名，与标识无关；改动需搬 Kotlin 目录树，高风险零收益 |
+| Kotlin `package`/`import` | ❌ 不改 | 跟随 namespace |
+| MethodChannel 名（`com.md3music.md3music/xxx`） | ❌ 不改 | 纯双端字符串键，与 appId 无关；Dart+Kotlin 共 170+ 处 |
+| 自用广播 ACTION（`com.md3music.md3music.ACTION_*`） | ❌ 不改 | 发送/接收两端一致即可 |
+| `authorities` / `FileProvider` | ✅ 自动跟随 | manifest 用 `${applicationId}` 占位，无需手改 |
+
+> 副作用：applicationId 变更 = **新应用**，旧包数据不迁移（符合 R20 单向升级语义，不做降级/迁移）。
+
 ## 34. 平台范围与远期目标（不做死）
 ### 34.1 范围
 | 平台/形态 | 首版 | 说明 |

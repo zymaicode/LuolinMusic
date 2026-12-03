@@ -111,10 +111,16 @@ android {
 
 
     defaultConfig {
-        // CI 的原子随身听兼容包只覆盖 applicationId；namespace、Kotlin 包路径和
-        // MethodChannel 名保持不变，避免复制或改写原生代码。
+        // [Luolin] T-064 正式标识：applicationId = com.luolinmusic（CLAUDE.md §1，发布后不可改）。
+        // 仍保留 md3ApplicationId 覆盖入口：CI 的原子随身听兼容包只覆盖 applicationId，
+        // namespace / Kotlin 包路径 / MethodChannel 名**保持不变**，避免复制或改写原生代码。
+        //
+        // 刻意不动的东西（改动无收益且高风险，Dart+Kotlin 双端共 170+ 处）：
+        //   · namespace = com.md3music.md3music（编译期包名，与用户可见标识无关）
+        //   · MethodChannel 名（com.md3music.md3music/xxx）——纯双端字符串键，与 appId 无关
+        //   · 自用广播 ACTION（com.md3music.md3music.ACTION_*）——发送/接收两端一致即可
         applicationId = providers.gradleProperty("md3ApplicationId")
-            .getOrElse("com.md3music.md3music")
+            .getOrElse("com.luolinmusic")
         minSdk = flutter.minSdkVersion
         targetSdk = 35
         versionCode = flutter.versionCode

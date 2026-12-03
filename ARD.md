@@ -96,7 +96,7 @@
 
 | T-063 | 单向升级落地（upgrade-only 迁移 + schema 高版本拒绝启动 + 发布纪律） | TRD §30.5 | 待开始 | 禁止设备内降级 |
 
-| T-064 | 标识与打包（applicationId com.luolinmusic / appId / 显示名） | TRD §35 | 待开始 | 发布后不可改 |
+| T-064 | 正式标识 applicationId=com.luolinmusic | CLAUDE.md §1 / R21 | ✅ 已完成 | 2026-12-03：build.gradle.kts 默认 applicationId 改为 com.luolinmusic（保留 md3ApplicationId 覆盖入口给 CI 原子随身听兼容包）。**刻意不改** namespace / Kotlin 包路径 / MethodChannel 名 / 自用广播 ACTION（Dart+Kotlin 共 170+ 处，与 appId 无关，改了零收益高风险）。真机验证：新包安装成功、启动无崩溃、无通道错误、FileProvider 等 authority 均自动变 com.luolinmusic.*、洛林源加载 2/2 探活 OK。⚠️ 换 id = 新应用，旧数据不迁移 |
 | T-065 | 播放页注册表预留输入模式变体（touch/dpad） | TRD §34.2 | 待开始 | 远期 TV/车机留口 |
 
 | T-066 | v0.1.0 量化验收指标（M1~M6）落 PRD | PRD §10.1 | ✅ 已完成 | 初值待 P1 校准 |
