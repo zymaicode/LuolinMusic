@@ -79,6 +79,21 @@ class LuolinSearchService {
     return out;
   }
 
+  /// [Luolin] T-056「全源搜索」的真实语义：**只重试上次搜索失败的平台**，
+  /// 与新结果合并去重后返回。用户看到「少了两个平台」时给它一次机会。
+  /// 为什么不是「强制绕过限速」：搜索链路本就不走脚本冷却门控，那样做是假动作。
+  Future<List<Song>> retryFailed(String keyword) async {
+    if (!LuolinSourceService.instance.enabled) return const <Song>[];
+    final failed = lastErrors.keys.toList();
+    if (failed.isEmpty) return const <Song>[];
+    debugPrint('[LinSearch] 重试失败平台: ${failed.join(',')}');
+    final chunks = await Future.wait(
+        failed.map((p) => _searchOne(p, keyword)), eagerError: false);
+    final out = <Song>[];
+    for (final c in chunks) { out.addAll(c); }
+    return out;
+  }
+
   Future<List<Song>> _searchOne(String platform, String keyword) async {
     final sw = Stopwatch()..start();
     try {

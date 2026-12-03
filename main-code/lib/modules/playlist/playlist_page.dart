@@ -26,6 +26,8 @@ import '../../providers/player_provider.dart';
 import '../../providers/playlist_collection_notifier.dart';
 import '../../providers/theme_provider.dart';
 import '../../services/kugou_api/kugou_api_client.dart';
+import '../../services/lin/lin_playlist_health_scanner.dart'; // [Luolin] T-025
+import '../../services/lin/unplayable_reason.dart'; // [Luolin] T-025
 import '../../services/kugou_api/kugou_models.dart';
 import '../../widgets/song_list_item.dart';
 import '../../widgets/playlist_track_order_list.dart';
@@ -1783,6 +1785,14 @@ class _PlaylistPageState extends State<PlaylistPage> {
                 _sortBy != PlaylistSongSort.time
                 ? null : _trackOrder == null ? _editTrackOrder : _finishTrackOrder,
           ),
+        // [Luolin] T-025 / F-016：歌单内洛林成员体检
+        if (_songs.any((s) => s.sourceTag != null && s.sourceTag!.isNotEmpty) &&
+            _trackOrder == null)
+          IconButton(
+            icon: const Icon(Icons.health_and_safety_outlined),
+            tooltip: '洛林成员体检',
+            onPressed: _isLoading ? null : _runLinHealthScan,
+          ),
         if (_songs.isNotEmpty && _trackOrder == null)
           IconButton(
             icon: Icon(_isSearching ? Icons.close : Icons.search),
@@ -2124,6 +2134,117 @@ class _PlaylistPageState extends State<PlaylistPage> {
   }
 
   /// 加载失败顶部 banner：歌单元数据仍可看，不完全覆盖 UI。
+  /// [Luolin] T-025 / F-016 一键全源体检：分批探测本歌单洛林成员存活度。
+  /// 语义是**体检**不是**修复**：只报告哪几首取不到链，绝不自动替换/删除（R-4/R-5）。
+  Future<void> _runLinHealthScan() async {
+    final eligible = LinPlaylistHealthScanner.eligible(_songs);
+    if (eligible.isEmpty) {
+      showToast('本歌单没有洛林成员，无需体检');
+      return;
+    }
+    final cap = LinPlaylistHealthScanner.maxPerRun;
+    final total = eligible.length > cap ? cap : eligible.length;
+    final progress = ValueNotifier<List<int>>(<int>[0, total]);
+    var cancelled = false;
+    unawaited(showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        title: const Text('洛林成员体检'),
+        content: ValueListenableBuilder<List<int>>(
+          valueListenable: progress,
+          builder: (_, v, __) {
+            final done = v[0];
+            final all = v[1];
+            return Column(mainAxisSize: MainAxisSize.min, children: [
+              LinearProgressIndicator(
+                value: all == 0 ? null : done / all,
+              ),
+              const SizedBox(height: 12),
+              Text('正在探测 ' + done.toString() + ' / ' + all.toString() + ' 首'),
+              if (eligible.length > total) ...[
+                const SizedBox(height: 6),
+                Text('本轮最多 ' + cap.toString() + ' 首，其余下轮继续',
+                    style: const TextStyle(fontSize: 11)),
+              ],
+            ]);
+          },
+        ),
+        actions: [
+          TextButton(
+            onPressed: () { cancelled = true; Navigator.pop(ctx); },
+            child: const Text('取消'),
+          ),
+        ],
+      ),
+    ));
+    LinScanReport report;
+    try {
+      report = await LinPlaylistHealthScanner.instance.scan(
+        _songs,
+        onProgress: (d, t) => progress.value = <int>[d, t],
+        shouldStop: () => cancelled || !mounted,
+      );
+    } catch (e) {
+      if (mounted) Navigator.of(context, rootNavigator: true).pop();
+      showToast('体检失败：' + e.toString());
+      return;
+    }
+    if (mounted) Navigator.of(context, rootNavigator: true).pop();
+    if (!mounted) return;
+    await _showLinHealthResult(report);
+  }
+
+  Future<void> _showLinHealthResult(LinScanReport report) async {
+    final cs = Theme.of(context).colorScheme;
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: 0.6,
+          builder: (_, controller) => ListView(
+            controller: controller,
+            children: [
+              ListTile(
+                title: Text('体检结果：' + report.scanned.toString() + ' 首已探测'),
+                subtitle: Text(
+                  '不可播 ' + report.failures.length.toString() + ' 首'
+                  + (report.skipped > 0
+                      ? ' · 本轮未覆盖 ' + report.skipped.toString() + ' 首'
+                      : '')
+                  + (report.stopped ? ' · 已中断' : ''),
+                ),
+              ),
+              const Divider(height: 1),
+              if (report.failures.isEmpty)
+                const ListTile(
+                  leading: Icon(Icons.check_circle_outline),
+                  title: Text('全部可用'),
+                  subtitle: Text('本批洛林成员都能取到可播直链'),
+                ),
+              for (final h in report.failures)
+                ListTile(
+                  leading: Icon(Icons.error_outline, color: cs.error),
+                  title: Text(h.song.displayName,
+                      maxLines: 1, overflow: TextOverflow.ellipsis),
+                  subtitle: Text(
+                    (h.reason?.label ?? '暂不可用') +
+                        (h.detail == null ? '' : ' · ' + h.detail!),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 11),
+                  ),
+                ),
+              const SizedBox(height: 12),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
   Widget _buildErrorBanner(
     BuildContext context,
     ColorScheme colorScheme,

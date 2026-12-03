@@ -33,7 +33,10 @@ import '../player/secondary_mini_player.dart';
 import 'explore_sections.dart';
 import 'hot_search_board_card.dart';
 import 'search_section_header.dart';
-import '../../services/lin/luolin_search_service.dart'; // [Luolin] 双源并列搜索
+import '../../services/lin/luolin_search_service.dart';
+import '../../services/lin/luolin_source_service.dart';
+import '../../services/lin/search_interaction_policy.dart'; // [Luolin] T-056
+import '../../services/lin/unplayable_reason.dart'; // [Luolin] T-056 原因标签 // [Luolin] 双源并列搜索
 import '../../services/lin/lin_runtime.dart'; // [Luolin] 搜索结果封面补取
 import '../../data/repositories/settings_repository.dart'; // [Luolin] F-008 双源开关
 
@@ -258,7 +261,7 @@ class _SearchPageState extends State<SearchPage>
     _lastInput = q;
     _suggestDebounce?.cancel();
     if (q.isEmpty) return;
-    _suggestDebounce = Timer(const Duration(milliseconds: 250), () {
+    _suggestDebounce = Timer(SearchInteractionPolicy.debounce, () {
       if (mounted) context.read<KugouProvider>().getSearchSuggest(q);
     });
   }
@@ -389,6 +392,23 @@ class _SearchPageState extends State<SearchPage>
                       },
 
                     ),
+
+                    // [Luolin] T-056 用户主动「全源搜索」：只重试上次失败的平台，每会话 1 次。
+                    // 用 IconButton + 条件可见，避免结果为空时给一个永远点不动的按钮。
+                    if (_linFailedPlatforms.isNotEmpty)
+                      IconButton(
+                        tooltip: _fullSearchQuota.available
+                            ? '重试失败的源（本次会话限 1 次）'
+                            : '本次会话已用过全源搜索',
+                        icon: Icon(
+                          Icons.bolt_outlined,
+                          size: 18,
+                          color: _fullSearchQuota.available
+                              ? colorScheme.primary
+                              : colorScheme.onSurfaceVariant,
+                        ),
+                        onPressed: _fullSearchQuota.available ? _retryFailedSources : null,
+                      ),
 
                     // [Luolin] 音源池入口（F-026 三入口之二：搜索页）
 
@@ -643,6 +663,12 @@ class _SearchPageState extends State<SearchPage>
   bool _linSearching = false;
   // [Luolin] F-008 是否并列展示洛林结果
   bool _showLin = true;
+  // [Luolin] T-056 全源搜索配额（每会话 1 次）
+  final FullSearchQuota _fullSearchQuota = FullSearchQuota();
+  // [Luolin] T-056 着色：首屏探测出的不可播条目（songId -> 原因）
+  final Map<String, String> _linUnavailable = <String, String>{};
+  // [Luolin] T-056 上次搜索失败的平台（决定「重试失败的源」是否可点）
+  List<String> _linFailedPlatforms = const <String>[];
 
   /// [Luolin] 发起洛林并列搜索。与酷狗**并发**，晚到就追加，不阻塞首屏。
   Future<void> _searchLuolin(String keywords) async {
@@ -661,9 +687,14 @@ class _SearchPageState extends State<SearchPage>
       list = await _fillLinArtwork(list, keywords);
       if (!mounted || _currentLinQuery != keywords) return;
       setState(() {
-        _linResults = list;
+        _linResults = SearchInteractionPolicy.dedupeWithinSource(list);
+        _linUnavailable.clear();
+        _linFailedPlatforms =
+            LuolinSearchService.instance.lastErrors.keys.toList();
         _linSearching = false;
       });
+      // [Luolin] T-056：只对首屏前 N 条做着色（预算内、后台、不阻塞）
+      unawaited(_prescreenLinResults(keywords));
     } catch (e) {
       debugPrint('[LinSearch] 并列搜索异常: $e');
       if (!mounted || _currentLinQuery != keywords) return; // [Luolin] 旧词异常不覆盖新词
@@ -671,6 +702,68 @@ class _SearchPageState extends State<SearchPage>
         _linResults = const <Song>[];
         _linSearching = false;
       });
+    }
+  }
+
+  /// [Luolin] T-056 用户主动「全源搜索」：重试上次失败的平台并与现有结果合并。
+  /// 每会话限 1 次（配额在 UI 层把关），失败也照常提示，不做静默重试。
+  Future<void> _retryFailedSources() async {
+    if (!_fullSearchQuota.consume()) {
+      showToast('本次会话已用过全源搜索');
+      return;
+    }
+    final kw = _currentLinQuery;
+    if (kw == null || kw.isEmpty) return;
+    showToast('正在重试 ${_linFailedPlatforms.length} 个源…');
+    try {
+      final more = await LuolinSearchService.instance.retryFailed(kw);
+      if (!mounted || _currentLinQuery != kw) return;
+      if (more.isEmpty) {
+        showToast('仍然没有结果，可稍后再试');
+        return;
+      }
+      setState(() {
+        _linResults = SearchInteractionPolicy.dedupeWithinSource(
+            <Song>[..._linResults, ...more]);
+        _linFailedPlatforms =
+            LuolinSearchService.instance.lastErrors.keys.toList();
+      });
+      showToast('已补入 ${more.length} 条');
+    } catch (e) {
+      debugPrint('[LinSearch] 重试失败源异常: $e');
+      if (mounted) showToast('重试失败，请稍后再试');
+    }
+  }
+
+  /// [Luolin] T-056 可播性着色：只探首屏前 N 条，总预算 6s，超出即停。
+  /// 目的：让用户一眼看出哪几条点不动，而不是点一次等 10 秒才发现播不了。
+  /// 约束：不得写源健康度（搜索阶段的失败不代表源故障），只做本地标注。
+  Future<void> _prescreenLinResults(String keywords) async {
+    final sw = Stopwatch()..start();
+    final idx = SearchInteractionPolicy.prescreenIndexes(_linResults.length);
+    for (final i in idx) {
+      if (!mounted || _currentLinQuery != keywords) return;
+      if (sw.elapsed > SearchInteractionPolicy.prescreenTotalBudget) break;
+      if (i >= _linResults.length) break;
+      final s = _linResults[i];
+      final tag = s.sourceTag;
+      final info = s.linMusicInfo;
+      if (tag == null || info == null) continue;
+      final parts = tag.split(':');
+      if (parts.length < 2) continue;
+      try {
+        final res = await LuolinSourceService.instance.resolve(
+          platform: parts[1], musicInfo: info, quality: '128k', songId: s.id);
+        if (!mounted || _currentLinQuery != keywords) return;
+        if (!res.ok) {
+          setState(() => _linUnavailable[s.id] =
+              UnplayableReason.fromFailKind(res.failure).label);
+        } else if (_linUnavailable.remove(s.id) != null) {
+          setState(() {});
+        }
+      } catch (_) {
+        // 着色失败不影响列表（宁可不着色，也不能让搜索页报错）
+      }
     }
   }
 
@@ -942,10 +1035,20 @@ class _SearchPageState extends State<SearchPage>
                           padding: EdgeInsets.all(AppSpacing.md),
                           child: M3ELoadingIndicator(),
                         );
+                      final rowSong = results[index];
+                      final why = isLin ? _linUnavailable[rowSong.id] : null;
                       return SongListItem(
-                        song: results[index],
+                        song: rowSong,
                         showDuration: false,
                         trailingActions: SongTrailingActions.detailAndMv,
+                        // [Luolin] T-056 着色：探测不可播的直接标原因（灰化保留，不删 R-5）
+                        subtitleOverride: why == null ? null : Text(
+                          why,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 12,
+                              color: Theme.of(context).colorScheme.error),
+                        ),
                         onTap: () {
                           context.read<PlayerProvider>().playOnlinePlaylist(
                             results, index);

@@ -46,7 +46,12 @@ class LinResolveTraceSheet extends StatelessWidget {
             _kv(cs, tt, '最终音源', trace!.finalScriptId ?? '—'),
             _kv(cs, tt, '音质', trace!.attempts.isNotEmpty ? trace!.attempts.last.quality : '—'),
             _kv(cs, tt, '总耗时', trace!.totalMs.toString() + ' ms'),
-            _kv(cs, tt, '是否切源', trace!.switchedSource ? '是（已自动切换，用户无感）' : '否'),
+            // [Luolin] T-026：R35 表述纪律——两源是**并列**的，不能把跨源成功写成「切换」，
+            // 那会让用户以为只有一条源、另一条是降级备份。
+            _kv(cs, tt, '本次命中', trace!.finalScriptId == null
+                ? '无（本条各源均未取到可播直链）'
+                : '${trace!.finalScriptId}${trace!.switchedSource ? '（首个成功的源，非替换）' : ''}'),
+            _kv(cs, tt, '并列说明', '酷狗与洛林同时存在；本次只用到上表这一条，另一条未被替换或降级'),
             _kv(cs, tt, '时间', trace!.at.toLocal().toString().split('.').first),
             const SizedBox(height: 12),
             Text('尝试过程', style: tt.titleSmall),
@@ -61,8 +66,9 @@ class LinResolveTraceSheet extends StatelessWidget {
                     color: a.ok ? cs.primary : cs.error)),
                 title: Text(a.scriptId + ' · ' + a.platform.toUpperCase()),
                 subtitle: Text(a.ok
-                    ? '成功 · ' + a.elapsedMs.toString() + 'ms'
-                    : (a.failDetail ?? '失败') + ' · 已跳过，本条不受影响',
+                    ? '成功 · ' + a.quality + ' · ' + a.elapsedMs.toString() + 'ms'
+                    : (a.failDetail ?? '失败') + ' · ' + a.quality +
+                        ' · 已跳过，本条不受影响',
                   style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant)),
               );
             }),
