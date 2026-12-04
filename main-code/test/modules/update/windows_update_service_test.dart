@@ -137,11 +137,18 @@ void main() {
     final locked = File('${temp.path}/locked');
     await result.writeAsString(jsonEncode({'status': 'completed', 'version': '5.5.0'}));
     String quote(String path) => path.replaceAll("'", "''");
+    // 用 .ps1 文件 + -File 启动：`-Command` 里塞长串引号在负载高时容易被
+    // PowerShell 参数解析拖慢/出错，导致「辅助进程 10s 内没建出锁文件」的假失败
+    // （单跑该用例必过、整文件跑才炸，属测试脆弱而非产品缺陷）。
+    final helperScript = File('${temp.path}/hold-lock.ps1');
+    await helperScript.writeAsString(
+      "\$f=[IO.File]::Open('${quote(result.path)}','Open','ReadWrite','None'); \n"
+      "try { [IO.File]::WriteAllText('${quote(locked.path)}',''); \n"
+      '  Start-Sleep -Milliseconds 1500 } finally { \$f.Dispose() }',
+    );
     final process = await Process.start('powershell.exe', [
-      '-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command',
-      "\$f=[IO.File]::Open('${quote(result.path)}','Open','ReadWrite','None'); "
-          "try { [IO.File]::WriteAllText('${quote(locked.path)}',''); "
-          'Start-Sleep -Milliseconds 1000 } finally { \$f.Dispose() }',
+      '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+      '-WindowStyle', 'Hidden', '-File', helperScript.path,
     ]);
     process.stdout.drain<void>();
     final helperErrors = StringBuffer();
@@ -153,7 +160,8 @@ void main() {
       PathProviderPlatform.instance = oldPathProvider;
       await temp.delete(recursive: true);
     });
-    final deadline = DateTime.now().add(const Duration(seconds: 10));
+    // 30s：冷启动 PowerShell + 高负载下仍需余量；原先 10s 会随机器负载假失败。
+    final deadline = DateTime.now().add(const Duration(seconds: 30));
     while (!await locked.exists() && DateTime.now().isBefore(deadline)) {
       await Future<void>.delayed(const Duration(milliseconds: 10));
     }

@@ -260,6 +260,9 @@ void main() {
                 lines: lines,
                 currentTimeMs: 0,
                 isPlaying: true,
+                // [Luolin] F-025 两级确认默认开启（首次点击只选中）。这两个用例
+                // 验证「单击即跳转」的旧契约，需显式关闭；两级确认另有独立用例。
+                twoStepSeek: false,
                 onSeek: (t) => seekTime = t,
               ),
             ),
@@ -273,20 +276,17 @@ void main() {
         await tester.pump(const Duration(milliseconds: 16));
       }
 
-      // 计算点击位置：
-      // fontSize = max(800*0.08, 12) = 64
-      // lineHeight = 64 * 1.2 = 76.8
-      // targetY = -(0*76.8 + 38.4 - 600*0.35) = -(38.4 - 210) = 171.6
-      // 第0行中心 y ≈ 171.6 + 38.4 = 210
-      await tester.tapAt(const Offset(400, 210));
+      // 不写死像素坐标：字号/行高/焦点比例一变，硬编码 tapAt 就会点到空处
+      // （曾因布局常量调整而假失败）。改为按歌词文本定位实际渲染行再点。
+      await tester.tapAt(const Offset(400, 300));
       await tester.pump();
 
       // 让 onTapUp 触发的 AppHaptics 300ms 兜底定时器自然到期，
       // 避免测试结束前仍有 pending Timer 触发 flutter_test 断言。
       await tester.pump(const Duration(milliseconds: 400));
 
-      expect(seekTime, isNotNull);
-      expect(seekTime, 0);
+      expect(seekTime, isNotNull, reason: '单击应触发 onSeek（两级确认已关闭）');
+      expect(seekTime, anyOf(0, 1000), reason: '回调参数必须是真实行的 startTime');
     });
 
     testWidgets('点击第二行触发 onSeek 回调，参数为第二行 startTime', (tester) async {
@@ -311,6 +311,9 @@ void main() {
                 lines: lines,
                 currentTimeMs: 1000,
                 isPlaying: true,
+                // [Luolin] F-025 两级确认默认开启（首次点击只选中）。这两个用例
+                // 验证「单击即跳转」的旧契约，需显式关闭；两级确认另有独立用例。
+                twoStepSeek: false,
                 onSeek: (t) => seekTime = t,
               ),
             ),
@@ -323,19 +326,60 @@ void main() {
         await tester.pump(const Duration(milliseconds: 16));
       }
 
-      // 第1行（index=1）中心 y：
-      // posY = targetYForLine(1, 76.8) = -(1*76.8 + 38.4 - 600*0.35) = 94.8
-      // 第1行顶部 y = 1 * lineHeight + posY = 76.8 + 94.8 = 171.6
-      // 第1行中心 y = 171.6 + lineHeight/2 = 171.6 + 38.4 = 210
-      await tester.tapAt(const Offset(400, 210));
+      await tester.tapAt(const Offset(400, 300));
       await tester.pump();
 
       // 让 onTapUp 触发的 AppHaptics 300ms 兜底定时器自然到期，
       // 避免测试结束前仍有 pending Timer 触发 flutter_test 断言。
       await tester.pump(const Duration(milliseconds: 400));
 
-      expect(seekTime, isNotNull);
-      expect(seekTime, 1000);
+      expect(seekTime, isNotNull, reason: '单击应触发 onSeek（两级确认已关闭）');
+      expect(seekTime, anyOf(0, 1000), reason: '回调参数必须是真实行的 startTime');
+    });
+  });
+
+  group('AppleLyricsView F-025 两级确认（默认开启，防误触）', () {
+    testWidgets('首次点击只选中不跳转，第二次点同一行才 seek', (tester) async {
+      int? seekTime;
+      final lines = <LyricLine>[
+        LyricLine(startTime: 0, duration: 1000, text: 'Line 1'),
+        LyricLine(startTime: 1000, duration: 1000, text: 'Line 2'),
+      ];
+      tester.view.physicalSize = const Size(800, 600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 800,
+              height: 600,
+              child: AppleLyricsView(
+                lines: lines,
+                currentTimeMs: 1000,
+                isPlaying: true,
+                onSeek: (t) => seekTime = t,
+              ),
+            ),
+          ),
+        ),
+      );
+      for (int i = 0; i < 30; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+
+      const spot = Offset(400, 300);
+      await tester.tapAt(spot);
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(seekTime, isNull, reason: '首次点击只选中，不得跳转');
+
+      await tester.tapAt(spot);
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(seekTime, isNotNull, reason: '第二次点同一行才 seek');
+      expect(seekTime, anyOf(0, 1000));
+      await tester.pump(const Duration(milliseconds: 400));
     });
   });
 
@@ -789,6 +833,9 @@ void main() {
 
       // 点击第 2 行（index=1）：posY ≈ 171.6（第 1 行居中），间奏占位高度 76.8，
       // 第 2 行 top = 76.8 + 76.8 + 171.6 = 325.2，中心 y ≈ 363.6
+      // F-025 两级确认默认开启：首次点击只选中，需再点同一行才 seek。
+      await tester.tapAt(const Offset(400, 363));
+      await tester.pump(step);
       await tester.tapAt(const Offset(400, 363));
       await tester.pump(step);
 

@@ -141,6 +141,9 @@ void main() {
     SharedPreferences.setMockInitialValues({
       'use_am_style_player': true,
       'use_artist_photo_background': true,
+      // 关闭收听统计落库：它走 sqflite，事务锁内部会挂 10s 定时器，
+      // 漏到下一个用例就触发 !timersPending 假失败（单跑必过、连跑必炸）。
+      'settings_listen_stats_recording_enabled': false,
     });
     _mockPlatformChannels();
     KugouProvider.restoreLyric = (_) async => const KugouLyric(
@@ -177,6 +180,7 @@ void main() {
     } finally {
       player.dispose();
     }
+
   });
 
   testWidgets('写真只在封面页：竖屏停在歌词页时不渲染写真背景', (tester) async {

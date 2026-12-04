@@ -32,6 +32,10 @@ class SettingsRepository {
       'use_dynamic_color',
       'use_cover_dynamic_color',
       'use_am_style_player',
+      // 当前使用的播放器风格键（字符串，三值 md3|am|lin）。
+      // 漏了它会导致「重置设置后播放器风格不还原」——旧 bool 键删了也没用，
+      // 因为加载时优先读这个字符串键（见 ThemeProvider._loadAmStylePlayer）。
+      'player_style',
       'manual_seed_color',
       'use_oled_black',
       'ui_display_scale',

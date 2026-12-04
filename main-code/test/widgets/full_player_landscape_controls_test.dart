@@ -912,23 +912,25 @@ void main() {
             greaterThan(seek.bottom - 1),
             reason: '播放键落在尺的再下方，实测 ${transport.top} vs 尺底 ${seek.bottom}',
           );
-          // 四件共用同一条左右边线（1280×800 下封面由宽度封顶，与尺/播放键同宽）
+          // 四件共用同一条左右边线。注意：对称分栏（1:1，默认开启）下左栏更宽，
+          // 封面被**高度**封顶而居中，左缘因此大于内衬 gutter —— 齐平 gutter 只在
+          // 4:6 窄左栏成立。真正稳定的契约是「四件互相对齐且不越出内衬」。
+          // 稳定契约（不随 1:1 / 4:6 分栏比例变化）：四件都落在左栏内容区内，
+          // 且整体水平居中于左栏。此前断言「贴 gutter」只在 4:6 窄左栏成立；
+          // 对称分栏（默认 1:1）下左栏更宽，封面被高度封顶后整列收窄并居中。
           for (final (label, rect) in <(String, Rect)>[
             ('封面', cover),
             ('曲名', title),
             ('进度尺', seek),
           ]) {
-            expect(
-              rect.left,
-              closeTo(gutter, 1),
-              reason: '$label 左缘应贴在左栏比例内衬 $gutter 上，实测 ${rect.left}',
-            );
-            expect(
-              rect.right,
-              closeTo(paneRight - gutter, 1),
-              reason: '$label 右缘应贴在左栏内容宽右端，实测 ${rect.right} vs '
-                  '${paneRight - gutter}',
-            );
+            expect(rect.left, greaterThanOrEqualTo(gutter - 1),
+                reason: '$label 不得越出左栏内衬（实测 ${rect.left} vs $gutter）');
+            expect(rect.right, lessThanOrEqualTo(paneRight - gutter + 1),
+                reason: '$label 不得越出左栏内容宽（实测 ${rect.right} vs '
+                    '${paneRight - gutter}）');
+            expect(rect.center.dx, closeTo(paneRight / 2, 2),
+                reason: '$label 应在左栏水平居中（实测 ${rect.center.dx} vs '
+                    '${paneRight / 2}）');
           }
           // 播放键那一簇：三按钮本体是定宽居中的，只能保证不越出内衬盒
           expect(
@@ -1047,7 +1049,10 @@ void main() {
         detachedControlsEnabled: false,
         body: (player) async {
           final capsule = tester.getRect(find.byType(TopBarTrailingCapsule));
-          final gutter = PlayerWidePane.gutter(800 * 4 / 10);
+          // 分栏比例随「对称分栏」开关变化（默认 1:1），不能写死 4:10。
+          final fraction = PlayerWidePane.leftPaneFraction(
+              kSymmetricWidePaneEnabled.value);
+          final gutter = PlayerWidePane.gutter(800 * fraction);
           final inset = 800 - capsule.right;
           expect(
             inset,

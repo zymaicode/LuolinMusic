@@ -85,7 +85,10 @@ void main() {
     final prefs = LyricPreferences.instance;
     await prefs.setUseDynamicLyricColor(true);
     await prefs.setUseAboveLinesPlayedColor(true);
+    // 比例有平台上下界（Windows 上限 0.30）；写入 0.5 会被 clamp 成 0.30。
+    // 期望值必须用**实际生效值**计算，否则等于拿一个永远不会出现的数字去比。
     await prefs.setDynamicColorMixRatio(0.5);
+    final effectiveRatio = LyricPreferences.instance.dynamicColorMixRatio;
 
     final state = await mount(tester);
     await enableBlur(tester, state);
@@ -99,7 +102,7 @@ void main() {
       useDynamicColor: true,
       accentColor: accent,
       customTextColor: null,
-      mixRatio: 0.5,
+      mixRatio: effectiveRatio,
     )!;
     expect(
       filters.single.colorFilter,

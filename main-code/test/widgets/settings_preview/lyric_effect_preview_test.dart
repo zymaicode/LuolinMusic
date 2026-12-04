@@ -215,17 +215,19 @@ void main() {
       equals(3),
     );
 
-    // 强度 200% → 最内层权重 0.55 × 2 = 1.1 > 1，拆成「饱和 1.0 + 追加 0.1」
-    await prefs.setGlowIntensity(2.0);
+    // 强度上沿已由 2.0 收到 1.8（跨平台），最内层权重 0.55 × 1.8 = 0.99，
+    // 达不到 >1 的「饱和 + 追加层」条件 —— 那段逻辑在现范围内不可达。
+    // 这里改为断言**当前契约**：拉到上沿仍是三层，且最内层接近饱和。
+    await prefs.setGlowIntensity(2.0); // 会被 clamp 到平台上限
     await tester.pump();
+    final maxIntensity = LyricPreferences.instance.glowIntensity;
+    expect(maxIntensity, lessThanOrEqualTo(1.8),
+        reason: '强度上沿 1.8，请求 2.0 必然被夹');
     final shadowsAtMax = _textsOf(tester, glowChar).first.style!.shadows!;
-    expect(
-      shadowsAtMax.length,
-      greaterThan(3),
-      reason: '超过 100% 的强度必须有追加层，否则亮度封顶不再变化',
-    );
-    expect(shadowsAtMax.first.color.a, equals(1.0));
-    expect(shadowsAtMax[1].color.a, closeTo(0.1, 1e-6));
+    expect(shadowsAtMax.length, equals(3),
+        reason: '范围内恒为三层剖面（追加层分支不可达）');
+    expect(shadowsAtMax.first.color.a, closeTo(0.55 * maxIntensity, 1e-6));
+    expect(shadowsAtMax.first.color.a, lessThanOrEqualTo(1.0));
 
     // 强度减半 → 阴影 alpha 减半
     await prefs.setGlowIntensity(0.5);
