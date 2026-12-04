@@ -72,9 +72,14 @@ class TapGuideService {
   static final TapGuideService instance = TapGuideService._();
 
   static const String _keyDeclined = 'unplayable_declined';
+  /// [Luolin] 上限：否则用户每点一次「不再提示」就永久多一条，只增不减。
+  /// 超出丢最旧的（Set 无顺序，故维护插入顺序表）。
+  static const int maxDeclined = 500;
 
   final Map<String, int> _counts = <String, int>{};
   final Set<String> _declined = <String>{};
+  /// 插入顺序（用于超上限时丢最旧的）。
+  final List<String> _declinedOrder = <String>[];
   bool _declinedLoaded = false;
 
   Future<void> _ensureDeclined() async {
@@ -82,7 +87,11 @@ class TapGuideService {
     _declinedLoaded = true;
     try {
       final prefs = await SharedPreferences.getInstance();
-      _declined.addAll(prefs.getStringList(_keyDeclined) ?? const <String>[]);
+      final loaded = prefs.getStringList(_keyDeclined) ?? const <String>[];
+      _declined.addAll(loaded);
+      _declinedOrder
+        ..clear()
+        ..addAll(loaded);
     } catch (e) {
       debugPrint('[TapGuide] 读取负向记忆失败(忽略): $e');
     }
@@ -92,10 +101,15 @@ class TapGuideService {
   Future<void> decline(String songId) async {
     if (songId.isEmpty) return;
     await _ensureDeclined();
-    _declined.add(songId);
+    if (_declined.add(songId)) _declinedOrder.add(songId);
+    // 超上限：丢最旧的（保留最近的决定）
+    while (_declinedOrder.length > maxDeclined) {
+      final old = _declinedOrder.removeAt(0);
+      _declined.remove(old);
+    }
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setStringList(_keyDeclined, _declined.toList());
+      await prefs.setStringList(_keyDeclined, _declinedOrder);
     } catch (e) {
       debugPrint('[TapGuide] 写入负向记忆失败(忽略): $e');
     }
@@ -125,6 +139,7 @@ class TapGuideService {
   Future<void> debugReset() async {
     _counts.clear();
     _declined.clear();
+    _declinedOrder.clear();
     _declinedLoaded = true;
     try {
       final prefs = await SharedPreferences.getInstance();

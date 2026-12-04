@@ -2271,11 +2271,15 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
               changed = true;
               break;
             }
+            // 队列重验同属**观测**：一首歌取不到链不代表源坏了，不得记账（否则
+            // 冷启动一次就把好源熔断）。与搜索着色、批量体检同口径。
             final res = await LuolinSourceService.instance.resolve(
               platform: platform,
               musicInfo: info,
               quality: '128k',
               songId: s.id,
+              chargeFailure: false,
+              chargeNegativeFeedback: false,
             );
             if (!res.ok) {
               _markLinFailed(s, UnplayableReason.fromFailKind(res.failure).label);

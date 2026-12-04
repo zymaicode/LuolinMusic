@@ -929,7 +929,8 @@ class SongListItem extends StatelessWidget {
                         child: Text(
                           accountBlockLabel ?? unplayableReason!.label,
                           style: textTheme.labelSmall?.copyWith(
-                            fontSize: 10,
+                            // MD3 labelSmall 为 11sp；10 太小，中文尤其糊
+                            fontSize: 11,
                             color: colorScheme.onErrorContainer,
                           ),
                         ),

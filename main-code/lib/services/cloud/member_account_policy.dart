@@ -29,16 +29,20 @@ class MemberAccountPolicy {
   static const String guestAccount = 'local:guest';
 
   /// currentAccount 形如 `kg:<uid>` 或 `local:guest`。
+  ///
+  /// **关键约束（吃过亏）**：本判定只回答「这个成员是否**已知**属于别的账号」。
+  /// 绝不能因为"当前未登录"就给所有酷狗歌曲打标签——那会让发现页/搜索结果每首歌
+  /// 都挂上红色「需登录账号」，是纯噪声（用户本来也知道没登录）。
+  /// 因此**无归属记录一律放行**，只有 hint 非空且 ≠ 当前账号才灰化。
   static MemberAccess decide({
     required String currentAccount,
     String? memberHint,
   }) {
     final cur = currentAccount.trim();
-    final loggedIn = cur.isNotEmpty && cur != guestAccount;
-    if (!loggedIn) return MemberAccess.needsLogin;
     final hint = (memberHint ?? '').trim();
-    if (hint.isEmpty) return MemberAccess.ok; // 老数据：跟随当前账号
-    return hint == cur ? MemberAccess.ok : MemberAccess.needsOtherAccount;
+    if (hint.isEmpty || hint == cur) return MemberAccess.ok;
+    // hint 属于别的账号（登出时 cur 是 guest，同样走这条）
+    return MemberAccess.needsOtherAccount;
   }
 
   /// 展示用原因标签。
@@ -51,6 +55,7 @@ class MemberAccountPolicy {
       case MemberAccess.ok:
         return '';
       case MemberAccess.needsLogin:
+        // 保留该态供未来使用；当前判定不会返回它（见 decide 的注释）
         return '需登录账号';
       case MemberAccess.needsOtherAccount:
         final hint = (memberHint ?? '').trim();

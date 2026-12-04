@@ -887,7 +887,8 @@ class _AppViewState extends State<_AppView> {
     final predictiveBack = kPredictiveBackEnabled.value;
 
     return MaterialApp(
-      title: 'MD3Music',
+      // [Luolin] 品牌：窗口/任务切换器显示的产品名（T-064 改名后同步）
+    title: '洛林音乐',
       debugShowCheckedModeBanner: false,
       // 同时传 theme 和 darkTheme，并根据 ThemeProvider.effectiveSeedColor
       // 动态生成（支持「莫奈色」开关切换系统主色）。

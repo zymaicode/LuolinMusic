@@ -411,6 +411,13 @@ class LuolinSourceService {
     String quality = '128k',
     /// [Luolin] T-062 负反馈键：缺省（null/空）时不做歌曲级黑名单过滤。
     String? songId,
+    /// [Luolin] 观测性调用（搜索着色 / 批量体检）不应记账源健康度。
+    /// 理由：一首歌取不到链**不代表源坏了**；批量跑几十首失败会把好源连续失败数推到
+    /// 阈值，直接熔断一个本来可用的源——这是真实发生过的误伤路径。
+    /// 注意：**成功仍然记账**（recordOk 不受影响）——成功是正向证据，乐观记账没有副作用。
+    bool chargeFailure = true,
+    /// 同理：观测性调用也不写歌曲×源负反馈，否则一次体检就黑掉上百个组合。
+    bool chargeNegativeFeedback = true,
   }) async {
     final sw = Stopwatch()..start();
 
@@ -472,7 +479,7 @@ class LuolinSourceService {
         // [Luolin] T-059 调试注入：不改代码就能复现「源失败/风控/熔断」等难复现状态
         final injected = LinDebugOverrides.failKindFor(id);
         if (injected != null) {
-          h.recordFail();
+          h.recordFail(countsTowardHealth: chargeFailure);
           failLog.add('$id: [注入]${injected.name}');
           debugPrint('[Lin] $id [注入故障] ${injected.name}');
           return;
@@ -489,8 +496,8 @@ class LuolinSourceService {
           final url = _extractUrl(res);
           if (url == null) {
             final e = res['error']?.toString() ?? '未返回 URL';
-            h.recordFail(); failLog.add('$id: $e');
-            if (songId != null && songId.isNotEmpty) {
+            h.recordFail(countsTowardHealth: chargeFailure); failLog.add('$id: $e');
+            if (chargeNegativeFeedback && songId != null && songId.isNotEmpty) {
               unawaited(LinSourceBlocklist.instance.recordFailure(songId, id));
             }
             debugPrint('[Lin] $id $platform/$quality 失败: $e');
@@ -503,8 +510,8 @@ class LuolinSourceService {
           );
           if (!probe.ok) {
             final e = '探测失败: ${probe.verdict.name} (${probe.status})';
-            h.recordFail(); failLog.add('$id: $e');
-            if (songId != null && songId.isNotEmpty) {
+            h.recordFail(countsTowardHealth: chargeFailure); failLog.add('$id: $e');
+            if (chargeNegativeFeedback && songId != null && songId.isNotEmpty) {
               unawaited(LinSourceBlocklist.instance.recordFailure(songId, id));
             }
             debugPrint('[Lin] $id $platform/$quality $e');
@@ -513,7 +520,7 @@ class LuolinSourceService {
           if (!settled) {
             settled = true;
             h.recordOk();
-            if (songId != null && songId.isNotEmpty) {
+            if (chargeNegativeFeedback && songId != null && songId.isNotEmpty) {
               unawaited(LinSourceBlocklist.instance.recordSuccess(songId, id));
             }
             if (!winner.isCompleted) {
@@ -528,7 +535,7 @@ class LuolinSourceService {
             }
           }
         } catch (e) {
-          h.recordFail(); failLog.add('$id: $e');
+          h.recordFail(countsTowardHealth: chargeFailure); failLog.add('$id: $e');
           debugPrint('[Lin] $id 异常: $e');
         }
       }();

@@ -9,12 +9,10 @@ void main() {
       expect(
         MemberAccountPolicy.decide(
           currentAccount: MemberAccountPolicy.guestAccount),
-        MemberAccess.needsLogin,
+        MemberAccess.ok,
+        reason: '发现页/搜索结果每首歌都挂红标签是噪声',
       );
-      expect(
-        MemberAccountPolicy.decide(currentAccount: ''),
-        MemberAccess.needsLogin,
-      );
+      expect(MemberAccountPolicy.decide(currentAccount: ''), MemberAccess.ok);
     });
 
     test('已登录且无归属记录 → 放行（老数据不误伤）', () {
@@ -25,6 +23,20 @@ void main() {
       expect(
         MemberAccountPolicy.decide(currentAccount: 'kg:u1', memberHint: ''),
         MemberAccess.ok,
+      );
+    });
+
+    test('未登录但成员归属别的账号 → 需登录该账号（真·跨账号场景）', () {
+      final a = MemberAccountPolicy.decide(
+        currentAccount: MemberAccountPolicy.guestAccount,
+        memberHint: 'kg:u1',
+      );
+      expect(a, MemberAccess.needsOtherAccount);
+      expect(
+        MemberAccountPolicy.label(a,
+          memberHint: 'kg:u1',
+          currentAccount: MemberAccountPolicy.guestAccount),
+        '需登录账号u1',
       );
     });
 

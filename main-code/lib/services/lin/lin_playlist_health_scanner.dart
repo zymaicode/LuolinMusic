@@ -65,11 +65,15 @@ class LinPlaylistHealthScanner {
       final parts = s.sourceTag!.split(':');
       if (parts.length < 2) continue;
       try {
+        // [Luolin] 体检是**观测**不是惩罚：不记账源健康度、不写歌曲×源负反馈。
+        // 否则一次 100 首的体检查就能把可用源熔断、并黑掉上百个组合。
         final res = await LuolinSourceService.instance.resolve(
           platform: parts[1],
           musicInfo: s.linMusicInfo!,
           quality: '128k',
           songId: s.id,
+          chargeFailure: false,
+          chargeNegativeFeedback: false,
         );
         hits.add(LinScanHit(
           song: s,

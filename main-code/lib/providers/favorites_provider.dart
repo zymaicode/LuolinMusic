@@ -374,13 +374,19 @@ class FavoritesProvider extends ChangeNotifier {
         } catch (e) {
           // [Luolin] T-015 local-first：本地立即生效，云端写入进队列重试。
           // 旧实现直接 return，用户以为取消成功、下次启动却发现还在云端。
-          await CloudOutbox.instance.enqueue(
-            accountId: _accountId(),
-            kind: CloudOpKind.removeTrack,
-            listId: listid,
-            songId: song.id,
-            fileIds: fileIds.isEmpty ? const <String>[] : fileIds.split(','),
-          );
+          // 没有 fileid 就没法删（上游按 fileid 匹配）：入队只会白跑 6 次退避，
+          // 还可能在 UI 上显示「云同步待处理」误导用户。
+          if (fileIds.isNotEmpty) {
+            await CloudOutbox.instance.enqueue(
+              accountId: _accountId(),
+              kind: CloudOpKind.removeTrack,
+              listId: listid,
+              songId: song.id,
+              fileIds: fileIds.split(','),
+            );
+          } else {
+            debugPrint('[Favorites] 取消收藏缺 fileid，跳过入队: song=${song.id}');
+          }
         }
       }
       _favoriteIds.remove(song.id);

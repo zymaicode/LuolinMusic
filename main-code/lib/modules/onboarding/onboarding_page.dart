@@ -164,7 +164,7 @@ class _OnboardingPageState extends State<OnboardingPage>
           Padding(
             padding: const EdgeInsets.only(left: AppSpacing.lg),
             child: Text(
-              'MD3Music',
+              '洛林音乐',
               style: Theme.of(context).textTheme.titleMedium?.copyWith(
                     color: colorScheme.primary,
                     fontWeight: FontWeight.w600,

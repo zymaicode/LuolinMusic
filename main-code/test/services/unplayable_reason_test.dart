@@ -76,5 +76,20 @@ void main() {
     test('空 id 不计数', () async {
       expect(await TapGuideService.instance.onTap(''), TapGuideLevel.silent);
     });
+
+    test('不再提示集合有上限，超出丢最旧的（防无限增长）', () async {
+      final g = TapGuideService.instance;
+      final n = TapGuideService.maxDeclined + 5;
+      for (var i = 0; i < n; i++) {
+        await g.decline('s' + i.toString());
+      }
+      final prefs = await SharedPreferences.getInstance();
+      final saved =
+          prefs.getStringList('unplayable_declined') ?? const <String>[];
+      expect(saved.length, TapGuideService.maxDeclined);
+      expect(await g.isDeclined('s0'), isFalse, reason: '最旧的被丢');
+      expect(await g.isDeclined('s' + (n - 1).toString()), isTrue,
+          reason: '最新的保留');
+    });
   });
 }

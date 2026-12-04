@@ -752,8 +752,10 @@ class _SearchPageState extends State<SearchPage>
       final parts = tag.split(':');
       if (parts.length < 2) continue;
       try {
+        // 观测性调用：不改健康度、不写负反馈（否则浏览搜索结果就能把好源熔断）
         final res = await LuolinSourceService.instance.resolve(
-          platform: parts[1], musicInfo: info, quality: '128k', songId: s.id);
+          platform: parts[1], musicInfo: info, quality: '128k', songId: s.id,
+          chargeFailure: false, chargeNegativeFeedback: false);
         if (!mounted || _currentLinQuery != keywords) return;
         if (!res.ok) {
           setState(() => _linUnavailable[s.id] =
