@@ -52,13 +52,23 @@ void main() {
       await tester.pumpAndSettle();
 
       final detailRect = tester.getRect(find.byKey(keyDetail));
-      expect(detailRect.width, AppLayout.twoPaneDetailMaxWidth);
+      // 契约已变更（2026-11 大屏自适应）：twoPaneDetailMaxWidth 不再是硬上限，
+      // 而是大屏扩展的**基准宽度**——右侧可用宽度超过它时按可用宽度的 92% 扩展；
+      // 手机/窄面板仍以它为上限（见 AppLayout.contentWidthFor 与 ContentWidth）。
+      final available = 1400 - AppLayout.twoPaneMasterWidth - 1;
+      final expectedWidth = AppLayout.contentWidthFor(
+        available,
+        compactWidth: AppLayout.twoPaneDetailMaxWidth,
+        adaptive: true,
+      );
+      expect(detailRect.width, moreOrLessEquals(expectedWidth, epsilon: 0.5));
+      expect(detailRect.width, greaterThan(AppLayout.twoPaneDetailMaxWidth),
+          reason: '大屏应扩展，而不是被 720 卡死（旧断言即此处过时）');
       // 居中：左右留白均等
-      final expectedLeft =
-          (1400 - AppLayout.twoPaneMasterWidth - 1 - AppLayout.twoPaneDetailMaxWidth) / 2 +
-              AppLayout.twoPaneMasterWidth +
-              1;
-      expect(detailRect.left, expectedLeft);
+      final expectedLeft = (available - expectedWidth) / 2 +
+          AppLayout.twoPaneMasterWidth +
+          1;
+      expect(detailRect.left, moreOrLessEquals(expectedLeft, epsilon: 0.5));
     });
   });
 }

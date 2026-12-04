@@ -175,6 +175,9 @@ Future<(bool, bool, bool, ThemeMode?)> runBootstrap() async {
   // [Luolin] T-037 剩余：预热酷狗成员账号归属表（切账号后据此灰化）
   unawaited(MemberAccountStore.load());
 
+  // 悬浮窗原生巡检（原本在单例构造里启动，会污染 widget 测试的定时器断言）
+  DesktopLyricService.instance.startNativeSyncProbe();
+
   LinDataLifecycle.instance.startDaily();
 
   // [Luolin] T-057：预热设备解码能力快照（决定取链时是否降级音质）。

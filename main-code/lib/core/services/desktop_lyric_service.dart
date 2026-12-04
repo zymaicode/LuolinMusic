@@ -107,9 +107,25 @@ class DesktopLyricService {
   DesktopLyricService._() {
     // AM 歌词偏好变化（字号/行距/字重/字体/副行/动态取色）→ 锁屏歌词跟随重推
     LyricPreferences.instance.addListener(_onLyricPrefsChangedForLockScreen);
+  }
+
+  /// [Luolin] 原生窗口巡检**显式启动**（由 App 启动流程调用），而非单例构造时。
+  ///
+  /// 原因：构造即起 5s 周期定时器是**进程级副作用** —— 任何只要读一下本单例的
+  /// widget 测试都会留下未取消的定时器（`!timersPending` 断言直接失败，曾一次拖垮 3 个
+  /// 测试文件）。生产行为完全等价：启动流程在建树后立即调用本方法。
+  void startNativeSyncProbe() {
     // md3 fork（#147 恢复链第二环）：巡检「原生窗口在跑而 Dart 侧认为关」，
     // 任何入口开的悬浮窗都能在 5s 内自动接上歌词推送（见 _probeNativeWindow）。
+    if (_nativeSyncProbe != null) return;
     _startNativeSyncProbe();
+  }
+
+  /// 仅测试用：停掉巡检定时器，避免测试收尾残留 pending timer。
+  @visibleForTesting
+  void debugStopNativeSyncProbe() {
+    _nativeSyncProbe?.cancel();
+    _nativeSyncProbe = null;
   }
 
   PlayerProvider? _player;
