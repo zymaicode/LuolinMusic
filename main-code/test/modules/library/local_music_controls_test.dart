@@ -124,14 +124,22 @@ void main() {
     await tester.tap(find.byIcon(Icons.add));
     await tester.pumpAndSettle();
     expect(
-      tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
+      tester
+          .widget<SwitchListTile>(
+            find.widgetWithText(SwitchListTile, '过滤不超过 60 秒的音频'),
+          )
+          .value,
       isFalse,
     );
     await tester.tap(find.text('过滤不超过 60 秒的音频'));
     await tester.pumpAndSettle();
     expect(library.filterShortAudio, isTrue);
     expect(
-      tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
+      tester
+          .widget<SwitchListTile>(
+            find.widgetWithText(SwitchListTile, '过滤不超过 60 秒的音频'),
+          )
+          .value,
       isTrue,
     );
     expect(tester.takeException(), isNull);

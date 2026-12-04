@@ -14,6 +14,11 @@ import 'package:md3music/services/kugou_api/kugou_models.dart';
 import 'package:md3music/services/kugou_api/lyric_lookup_result.dart';
 
 class _Player extends ChangeNotifier implements PlayerProvider {
+  // SongListItem 会读淋源失败文案（linFailureOf）；implements PlayerProvider 的假对象
+  // 缺了它就抛 NoSuchMethodError，整页 build 直接失败。空实现即可（测试不关心该文案）。
+  @override
+  String? linFailureOf(String songId) => null;
+
   @override
   Song? currentSong;
   @override

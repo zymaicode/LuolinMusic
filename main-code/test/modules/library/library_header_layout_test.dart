@@ -29,6 +29,11 @@ class _Library extends LibraryProvider {
 }
 
 class _Player extends ChangeNotifier implements PlayerProvider {
+  // SongListItem 会读淋源失败文案（linFailureOf）；implements PlayerProvider 的假对象
+  // 缺了它就抛 NoSuchMethodError，整页 build 直接失败。空实现即可（测试不关心该文案）。
+  @override
+  String? linFailureOf(String songId) => null;
+
   @override
   Song? get currentSong => null;
   @override
@@ -134,7 +139,9 @@ void main() {
       final page = tester.element(find.byType(LibraryPage));
       final library = page.read<LibraryProvider>() as _Library;
       // 矮横屏也要能滚到最后一项，不仅是能点开菜单。
-      final filter = find.byType(SwitchListTile);
+      // 菜单里现在有两个开关（「只扫描指定文件夹」+「过滤不超过 60 秒的音频」），
+      // 按类型取唯一一个会 Bad state: Too many elements，必须按标题定位。
+      final filter = find.widgetWithText(SwitchListTile, '过滤不超过 60 秒的音频');
       await tester.ensureVisible(filter);
       await tester.pumpAndSettle();
       await tester.tap(find.text('过滤不超过 60 秒的音频'));
