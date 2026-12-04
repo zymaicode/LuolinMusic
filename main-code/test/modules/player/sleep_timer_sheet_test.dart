@@ -78,11 +78,15 @@ void main() {
     }
   });
 
-  testWidgets('点击手动输入的应用会启动定时并关闭面板', (tester) async {
+  testWidgets('手动输入实时生效，点表盘中央开始计时并关闭面板', (tester) async {
     final player = await openSheet(tester);
     try {
+      // 「应用」按钮已被移除：输入每个 keystroke 就实时写进表盘（见
+      // ensureManualMinuteField 的「无『应用』按钮」注释，同文件另一用例
+      // 也断言 find.text('应用') findsNothing）。真正启动计时的是表盘中央。
       await tester.enterText(find.byType(TextField), '15');
-      await tester.tap(find.text('应用'));
+      await tester.pumpAndSettle();
+      await tester.tapAt(tester.getCenter(find.byType(SleepTimerDial)));
       await tester.pumpAndSettle();
 
       expect(player.sleepTimerMode, SleepTimerMode.countdown);

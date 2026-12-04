@@ -179,9 +179,11 @@ void main() {
   test('Windows 两版播放页页签点击均走即时落页，非桌面仍保留 animateTo', () {
     final root =
         Platform.environment['PLAYER_SOURCE_ROOT'] ?? Directory.current.path;
+    // 源码文本断言必须与行尾无关：Windows 检出后是 CRLF，而断言里写的是 '\n'，
+    // 不归一化会稳定失败（实测 'Does not contain if (instantDesktopTap) {\n'）。
     String source(String relativePath) => File(
       '$root${Platform.pathSeparator}${relativePath.replaceAll('/', Platform.pathSeparator)}',
-    ).readAsStringSync();
+    ).readAsStringSync().replaceAll('\r\n', '\n');
     final strip = source('lib/widgets/player_tab_strip.dart');
     final md3 = source('lib/modules/player/full_player.dart');
     final am = source('lib/modules/player/full_player_am.dart');

@@ -31,29 +31,29 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // 全局、主页路由、内部路由各有一个节点；后两者静止后均不绘制。
-    expect(find.byType(AppBackground), findsNWidgets(3));
-    final routeBackgrounds = tester.widgetList<Opacity>(
+    // 现设计：壁纸**只有全局一层**（app.dart 的 MaterialApp.builder），
+    // 路由不再各自持有一层，也不再靠 Opacity 淡出。旧断言（3 层 + 2 个 Opacity=0）
+    // 编码的是被移除的「路由各一层 + 静止时透明」方案，实际只找到 1 个。
+    // 这里守的不变式是：任何时刻都只有一层，杜绝「重复叠加」。
+    expect(find.byType(AppBackground), findsOneWidget,
+        reason: '壁纸只允许全局单层，路由不得自带一层');
+    expect(
       find.ancestor(
         of: find.byType(AppBackground),
         matching: find.byType(Opacity),
       ),
+      findsNothing,
+      reason: '单层方案不需要路由级透明淡出',
     );
-    expect(routeBackgrounds.length, 2);
-    expect(routeBackgrounds.every((opacity) => opacity.opacity == 0), isTrue);
 
     innerNavigator.currentState!.push(MaterialPageRoute<void>(
       builder: (_) => const Center(child: Text('下一页')),
     ));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
-    final duringTransition = tester.widgetList<Opacity>(
-      find.ancestor(
-        of: find.byType(AppBackground),
-        matching: find.byType(Opacity),
-      ),
-    );
-    expect(duringTransition.any((opacity) => opacity.opacity == 1), isTrue);
+    // 过渡中同样只允许一层（旧方案会在这里新增一层并淡入）
+    expect(find.byType(AppBackground), findsOneWidget,
+        reason: '路由过渡期间也不得新增壁纸层');
     await tester.pumpAndSettle();
     final afterTransition = tester.widgetList<Opacity>(
       find.ancestor(

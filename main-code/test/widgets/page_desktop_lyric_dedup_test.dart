@@ -216,6 +216,9 @@ void main() {
       );
     } finally {
       await desktopLyrics.setLockScreenLyricEnabled(false);
+      // 关掉开关不足以让 ticker 归零（还要看屏亮/车机等分支），
+      // 残留周期 Timer 会在收尾触发 !timersPending；显式停掉所有定时器。
+      desktopLyrics.debugStopAllTimers();
       await tester.pumpWidget(const SizedBox.shrink());
       tester.view.physicalSize = originalPhysicalSize;
       tester.view.devicePixelRatio = originalDevicePixelRatio;

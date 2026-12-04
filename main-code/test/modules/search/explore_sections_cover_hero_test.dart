@@ -18,6 +18,7 @@ import 'package:md3music/modules/search/search_section_header.dart';
 import 'package:md3music/providers/device_provider.dart';
 import 'package:md3music/providers/grid_columns_provider.dart';
 import 'package:md3music/providers/kugou_provider.dart';
+import 'package:md3music/providers/player_provider.dart';
 import 'package:md3music/providers/theme_provider.dart';
 import 'package:md3music/services/kugou_api/kugou_api_client.dart';
 import 'package:md3music/services/kugou_api/kugou_models.dart';
@@ -150,6 +151,9 @@ Widget _host(KugouProvider kugou, Widget child) {
       // ChartsPage 的 AppBar/页面会 read ThemeProvider（主题模式等），缺了即抛
       // ProviderNotFoundException。
       ChangeNotifierProvider<ThemeProvider>(create: (_) => ThemeProvider()),
+      // NewAlbumBrowsePage 会 select PlayerProvider（迷你播放器占位高度），
+      // 缺了整页 build 抛 ProviderNotFoundException，列表一张卡都渲染不出来。
+      ChangeNotifierProvider<PlayerProvider>(create: (_) => PlayerProvider()),
     ],
     child: MaterialApp(home: Scaffold(body: child)),
   );
@@ -328,8 +332,9 @@ void main() {
     final kugou = _ExploreFixtureProvider();
     addTearDown(kugou.dispose);
     await tester.pumpWidget(_host(kugou, const NewAlbumBrowsePage()));
-    // 首帧即应有缓存封面，不依赖图片缓存/字体等真实 IO 的完成时序。
-    await tester.pump();
+    // 新碟页在 initState 的 postFrame 里异步取数再 setState，单帧 pump 时
+    // 还停在 loading 态（实测 AlbumCard 找到 0 个）；等异步收尾后再断言。
+    await tester.pumpAndSettle();
 
     expect(find.byWidgetPredicate((w) => w.runtimeType.toString() == 'NewAlbumBrowsePage'), findsOneWidget);
     expect(find.byType(AlbumCard), findsOneWidget);

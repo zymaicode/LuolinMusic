@@ -393,6 +393,7 @@ class SpectrumService with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    final wasForeground = _foreground;
     // md3 fork 口径：inactive 算前台（可见无焦点时引擎照常出帧），只有真正
     // 退后台/熄屏才收回前台——否则车机投屏场景看门狗永远睡着，断流无人恢复。
     _foreground =
@@ -405,6 +406,11 @@ class SpectrumService with WidgetsBindingObserver {
       if (!_backgroundCaptureRequired) _suspendNativeCapture();
       return;
     }
+    // 已经是前台（典型 resumed → inactive，只是失焦）：采集没被停过，
+    // 这里**不该**再恢复/重绑一次——否则会多打一发原生 start（实测同一时刻
+    // 停滞降级已重绑过一次，合计 3 次；重绑是重活，不能白做）。
+    // 只监控看门狗即可（_watchData 已在跑）。
+    if (wasForeground) return;
     // 回前台：先恢复看门狗与原生采集（若退后台时被停掉）。
     _resumeNativeCapture();
     // 熄屏期间系统可能回收采集资源，亮屏后主动重绑，不能依赖页面的 started 标记。
