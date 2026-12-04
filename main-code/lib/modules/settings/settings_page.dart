@@ -4099,6 +4099,8 @@ class _SettingsPageState extends State<SettingsPage>
                           ? TextField(
                               controller: _widePaneMarginController,
                               autofocus: true,
+                              // 统一右键/长按菜单（项目规则：每个 TextField 都要接）
+                              contextMenuBuilder: buildAppTextContextMenu,
                               // 数字键盘 + 小数点，匹配 0–48、最多 1 位小数的口径
                               keyboardType: const TextInputType.numberWithOptions(
                                 decimal: true,

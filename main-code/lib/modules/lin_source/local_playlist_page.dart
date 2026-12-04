@@ -10,6 +10,7 @@ import '../../data/models/song.dart';
 import '../../data/repositories/local_playlist_repository.dart';
 import '../../providers/player_provider.dart';
 import '../../widgets/song_list_item.dart';
+import '../../core/utils/app_text_context_menu.dart';
 
 class LocalPlaylistPage extends StatefulWidget {
   const LocalPlaylistPage({super.key});
@@ -37,6 +38,8 @@ class _LocalPlaylistPageState extends State<LocalPlaylistPage> {
       builder: (ctx) => AlertDialog(
         title: const Text('新建混合歌单'),
         content: TextField(controller: ctrl, autofocus: true,
+          // 统一右键/长按菜单（项目规则：每个 TextField 都要接）
+          contextMenuBuilder: buildAppTextContextMenu,
           decoration: const InputDecoration(hintText: '歌单名', labelText: '可混合酷狗与洛林歌曲')),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),

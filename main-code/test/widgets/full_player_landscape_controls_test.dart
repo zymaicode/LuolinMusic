@@ -220,6 +220,14 @@ Future<void> _runPlayerTest(
   // 避免污染同文件后续用例
   addTearDown(() => kLandscapeDetachedControlsEnabled.value = false);
   addTearDown(() => kTopBarTabDotsEnabled.value = false);
+  // 分栏比例与边距覆盖同样是**进程级 ValueNotifier**：用例改过不复位，
+  // 后续用例按另一个比例算 gutter，几何断言就会集体漂移。
+  final originalSymmetricPane = kSymmetricWidePaneEnabled.value;
+  final originalPaneMargin = kWidePaneMarginOverride.value;
+  addTearDown(() {
+    kSymmetricWidePaneEnabled.value = originalSymmetricPane;
+    kWidePaneMarginOverride.value = originalPaneMargin;
+  });
   final originalPhysicalSize = tester.view.physicalSize;
   final originalDevicePixelRatio = tester.view.devicePixelRatio;
   tester.view.physicalSize = viewport;

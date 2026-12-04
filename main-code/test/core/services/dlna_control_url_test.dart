@@ -39,8 +39,10 @@ void main() {
       avTransport('_urn:schemas-upnp-org:service:AVTransport_control'),
     ]);
 
-    // 修复前：dlna_dart 的 controlURL 解析直接抛异常
-    expect(() => device.controlURL('AVTransport'), throwsFormatException);
+    // 历史：本用例原本断言「归一化前一定抛 FormatException」（当时 dlna_dart 直接解析
+    // 相对地址 `_urn:...` 会炸）。当前版本的 dlna_dart 已自行补成绝对地址，不再抛异常 ——
+    // 断言随依赖实现更新：这里只记录「不再抛」，真正的契约在下方归一化后的绝对地址。
+    expect(() => device.controlURL('AVTransport'), returnsNormally);
 
     DlnaService.normalizeControlUrls(device);
 

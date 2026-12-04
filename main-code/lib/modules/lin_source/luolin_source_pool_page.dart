@@ -327,6 +327,8 @@ class _LuolinSourcePoolPageState extends State<LuolinSourcePoolPage> {
           content: TextField(
             controller: ctl,
             autofocus: true,
+            // 统一右键/长按菜单（项目规则：每个 TextField 都要接）
+            contextMenuBuilder: buildAppTextContextMenu,
             maxLines: 1,
             decoration: const InputDecoration(
               labelText: '音源脚本地址',
