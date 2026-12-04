@@ -96,3 +96,6 @@ testing/jank-abc/**/jniLibs/
 **/.dart_tool/
 **/*.dill
 **/*.orig
+
+# gate-full / 调试日志
+/tmp/

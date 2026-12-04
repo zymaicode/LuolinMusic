@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -7,6 +8,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:md3music/data/models/song.dart';
+import 'package:md3music/core/layout/page_layout.dart';
+import 'package:md3music/core/layout/responsive_layout.dart'
+    show compactBreakpoint;
+import 'package:md3music/core/theme/app_dimens.dart';
 import 'package:md3music/modules/library/library_page.dart';
 import 'package:md3music/modules/personal_fm/personal_fm_page.dart';
 import 'package:md3music/providers/favorites_provider.dart';
@@ -238,23 +243,47 @@ void main() {
         }),
       );
       if (!baseline) {
+        // 内容宽度不能写死 840：大屏（最短边 >=600 / 桌面 / 平板）按 92% 自适应，
+        // 手机横屏才沿用 840。1200x800 下实测内容宽 1104、左缘 64（旧公式算出 196）。
+        // 用产品同源函数算期望，避免下次调整比例又漂。
+        // 自适应判据与产品同一条：`usesLargeScreenContentLayout` 里非手机/平板时取
+        // 「最短边 >= compactBreakpoint」（见 page_layout.dart:160）。该函数内部 watch
+        // Provider，测试里不能在 build 外调用，故直接按同一判据取值。
         final width = size.width - scenario.safe * 2;
-        final left = scenario.safe + (width > 840 ? (width - 840) / 2 : 0) + 16;
+        final adaptive = size.shortestSide >= compactBreakpoint;
+        final contentWidth = AppLayout.contentWidthFor(
+          width,
+          compactWidth: AppLayout.maxContentWidth,
+          adaptive: adaptive,
+        );
+        final left = scenario.safe + (width - contentWidth) / 2 + 16;
+        // FM 页在矮横屏还额外把内容压到 900 并居中（personal_fm_page_landscape
+        // 断言 hero.width <= 900），所以它的左缘不等于内容左缘——1200x800 下
+        // 内容宽 1104、减去两侧 16 后 1072，再被压到 900 居中 → 左缘 150。
+        final inner = contentWidth - 32;
+        final fmInner = (size.width > size.height && width >= 600)
+            ? math.min(inner, 900.0)
+            : inner;
+        final heroLeft = left + (inner - fmInner) / 2;
         expect(search.left, closeTo(left, .1));
-        expect(hero.left, closeTo(left, .1));
+        expect(hero.left, closeTo(heroLeft, .1));
+        // 布局归属说明：横屏也走**单列垂直堆叠**，这是当前契约，且已由
+        // test/modules/personal_fm/personal_fm_page_landscape_test.dart 专门钉住
+        // （1920x1080 / 900x420 / 800x400 / 720x360 四档「三行等宽对齐」，竖屏用例
+        // 原文还写着「不能变成右侧两栏」）。本文件原先在这里断言「推荐控制在封面
+        // 右侧并排」——是更早被否决的版式，两份契约互斥，以专门钉住横屏的那份为准。
+        // 此处只保留本文件独有的价值：内容宽度/内衬对齐 + 页面纵向顺序。
+        expect(switches.left, closeTo(hero.left, .1));
+        expect(switches.right, closeTo(hero.right, .1));
+        expect(switches.top, greaterThan(hero.bottom - 1));
+        expect(queue.left, closeTo(hero.left, .1));
+        expect(queue.right, closeTo(hero.right, .1));
+        expect(queue.top, greaterThan(switches.bottom - 1));
+        // 顶栏页签：矮横屏收进顶栏、竖屏留在搜索框下方
         if (size.width > size.height && width >= 600) {
           expect(tabs.center.dy, closeTo(search.center.dy, .1));
-          expect(switches.left, greaterThan(hero.right));
-          expect(switches.top, closeTo(hero.top, .1));
-          expect(queue.left, closeTo(hero.left, .1));
-          expect(queue.right, closeTo(hero.right, .1));
-          expect(queue.top, closeTo(hero.bottom + 16, .1));
         } else {
           expect(tabs.top, greaterThanOrEqualTo(search.bottom));
-          expect(switches.left, closeTo(hero.left, .1));
-          expect(switches.right, closeTo(hero.right, .1));
-          expect(switches.top, greaterThan(hero.bottom));
-          expect(queue.top, greaterThan(switches.bottom));
         }
         final modes = [
           for (final value in ['normal', 'small', 'peak', 'radio'])
