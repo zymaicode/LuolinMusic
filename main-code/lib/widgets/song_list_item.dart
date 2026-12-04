@@ -42,6 +42,7 @@ import 'playing_spectrum_indicator.dart';
 import 'smart_artwork_image.dart';
 import 'song_menu_header.dart';
 import 'song_menu_info_badges.dart';
+import '../core/theme/app_dimens.dart';
 import '../services/cloud/member_account_policy.dart'; // [Luolin] T-037 成员账号归属
 import '../services/kugou_api/kugou_api_client.dart';
 import '../services/lin/unplayable_reason.dart'; // [Luolin] T-038 不可用原因/点击引导
@@ -919,11 +920,15 @@ class SongListItem extends StatelessWidget {
                   // [Luolin] T-038：不可用原因标签（PRD F-009 要求灰化必须有原因）
                   if (accountBlockLabel != null || unplayableReason != null)
                     Padding(
-                      padding: const EdgeInsets.only(top: 2),
+                      padding: const EdgeInsets.only(top: AppSpacing.xxs),
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: AppRadius.cover, vertical: 1),
                         decoration: BoxDecoration(
-                          color: colorScheme.errorContainer.withValues(alpha: 0.6),
+                          // 账号问题不是「错误」，用中性容器色；真·不可播才用 error 色
+                          color: accountBlockLabel != null
+                              ? colorScheme.secondaryContainer
+                              : colorScheme.errorContainer.withValues(alpha: 0.6),
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
