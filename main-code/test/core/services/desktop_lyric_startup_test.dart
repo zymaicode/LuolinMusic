@@ -97,6 +97,9 @@ void main() {
       );
       final service = DesktopLyricService.instance;
       addTearDown(() async {
+        // 测试收尾必须显式停掉服务内定时器：`disable()` 在测试环境未必能
+        // 让 `_tickNeeded()` 归假，残留 ticker 会触发 !timersPending。
+        service.debugStopAllTimers();
         await service.disable();
         tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
           channel,

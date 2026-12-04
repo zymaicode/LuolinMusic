@@ -128,6 +128,20 @@ class DesktopLyricService {
     _nativeSyncProbe = null;
   }
 
+  /// 仅测试用：一次停掉本服务所有周期/一次性定时器。
+  /// 测试里 `disable()` 未必能满足 `_tickNeeded()` 的屏亮/锁屏分支，
+  /// 残留 ticker 会触发 `!timersPending` 断言。生产不使用。
+  @visibleForTesting
+  void debugStopAllTimers() {
+    _nativeSyncProbe?.cancel();
+    _nativeSyncProbe = null;
+    _ticker?.cancel();
+    _ticker = null;
+    _lineTimer?.cancel();
+    _lineTimer = null;
+    _cancelFlymeLineTimer();
+  }
+
   PlayerProvider? _player;
   KugouProvider? _kugou;
   // 「显示大小」：悬浮窗是原生 overlay、不在 Flutter 树里，DisplayScaleScope
