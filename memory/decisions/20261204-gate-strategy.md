@@ -40,3 +40,53 @@ B 的前提是全量能绿。当前现实：
 2. 对整段输出 `-split` 时，`\r?\n` 的转义在多层字符串处理中被劈成两行，脚本源都断了 → 改为**逐行 `Get-Content` 读日志**。
 3. 带 `*>` 重定向时 `$LASTEXITCODE` 不可靠 → 从日志里的 `Some tests failed` 判定。
 4. compact 报告器**不一定**打印 `Failing tests:` 段落 → 不能只靠那段枚举失败。
+## 最终状态（2026-12-05 收口）
+
+**已翻到 B：全量并入 `gate-check.ps1` 作为 Gate 5。**
+
+前提条件全部达成：
+1. 已知失败清单清空（两条都按根因修掉，不是糊过去）；
+2. `gate-full -Strict` 连续两次 `FULL SUITE CLEAN`（189s / 195s）；
+3. 升级后的 `gate-check.ps1` 实跑一次：**ALL GATES PASSED，222s**。
+
+### 两条 flaky 的真因（都不是"环境问题"）
+
+**A. `full_player_landscape_controls_test`（曾录成整文件级已知失败）**
+原始日志的栈：`ListenStatsRecordService.onSongEnded → ListenStatsDb.insertRecord → sqflite 事务锁`。
+sqflite 事务锁内部持有一个 **10s 定时器**；监听统计落库若恰在用例收尾时还在飞，就漏到下一个用例，
+触发 `!timersPending`。这解释了全部三个谜团：为什么随机、为什么失败用例轮换、为什么全量更频繁。
+修法：`_runPlayerTest` 在用例期间把 `ListenStatsRecordService.recordingEnabled` 置 false 并还原。
+验证：该文件 **8/8 连跑绿**（此前约 1/8 失败）。
+
+**B. `desktop_lyric_service_permission_test`（表现为 +1 后转 -1、零错误文本）**
+`enable()` 在权限缺失时调 `showToast → Fluttertoast.showToast`，那是 fire-and-forget 的通道调用；
+测试环境无 fluttertoast 插件 → `MissingPluginException` 丢进异步 zone。用例结束得早就被吞掉（所以"静默"），
+结束得晚就在用例内炸开。
+修法：按项目既有做法（另有 35 处测试同样处理）mock `PonnamKarthik/fluttertoast` 通道为 true。
+验证：**15/15 连跑绿**。
+
+### 教训（值得记住的三条）
+1. **"随机失败"从来不是随机**：把原始日志的栈读出来，往往是某条异步链在收尾时还在飞。
+2. **无输出的失败要换报告器**：compact/expanded 都不给详情时，先怀疑错误被 zone 吞掉，
+   可用「让用例多等一会儿」把它逼进用例内，从而拿到栈。
+3. **别用固定 sleep 同步跨进程状态**：用信号文件（release file）让释放时机由测试掌握。
+
+### 门禁现在长这样
+```
+gate-check.ps1        222s   Gate1 analyze + Gate2 lin单测 + Gate3 R-1 + Gate4 文档版本 + Gate5 全量
+                       -Fast 40s  只跑 Gate1~4（热循环用，提交前必须用完整版）
+gate-full.ps1         190s   全量 + 已知失败清单比对 + -Strict（整文件级条目单独复跑必须绿）
+gate-known-failures.txt       当前为空，留给将来确属外因的条目；规则：只许变短
+```
+
+**C. `windows_default_font_test`（同一族：+1 后转 -1、零错误文本）**
+`ThemeProvider()` 构造里异步读 SharedPreferences（`_loadWindowsSettings → _loadThemeMode`），
+该用例没设 mock 初值 → `MissingPluginException` 丢进异步 zone，随收尾时序随机爆。
+修法：补 `SharedPreferences.setMockInitialValues({})`（项目惯例），并在末尾留 300ms 让异步链在用例内收尾。
+验证：**10/10 连跑绿**。
+
+### 第四条：环境会把门禁跑成"假红"
+2026-12-05 一次完整门禁耗时 **818s**（平时 200~250s），期间 `full_player_narrow_layout` 4 例 +
+`full_player_am_cover_flip` 1 例失败；机器空闲后重跑 **250s 全绿**。
+原因是本机火绒（`HipsTray` / `HnTrustCircleService`）实时扫文件。
+**判据**：Gate 5 耗时超过平时 2 倍时，先怀疑杀软/磁盘，再怀疑代码；重跑一次再定论。

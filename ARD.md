@@ -252,6 +252,23 @@
 5. **磁盘余量**：E 盘偏紧，双端构建 + SDK 占用 15~20GB。
 6. **`enabled` 参数告警**：`luolin_source_pool_page.dart:48` 的 `enabled` 由持久化逻辑覆写，静态分析报 unused，属**故意保留**，勿误删。
 
+### 6.3 测试与门禁（2026-12-04 ~ 12-05 工程收口）
+
+- **全量测试失败数 56 → 0**：5410 通过 / 29 跳过 / 0 失败，耗时约 3 分钟。
+- **门禁升级为 5 门**（`toolchain/scripts/gate-check.ps1`，约 222s）：新增 Gate 5 全量测试；
+  `-Fast` 可只跑前 4 门（约 40s）。细则与已知失败清单规则见 AGENT.md §14.1/§14.2。
+- **真缺陷修掉 7 个**（都不是「改测试凑绿」）：
+  1. 重置设置漏删 `player_style` 键 → 重置后播放器风格不还原；
+  2. 三处 `TextField` 未接统一右键/长按菜单（local_playlist / source_pool / settings）；
+  3. 频谱恢复期重复重绑 → 原生 `start` 打 3 发（resumed→inactive 也走恢复）；
+  4. 7 个测试假对象缺 `linFailureOf` → `SongListItem` 整页 build 崩（NoSuchMethodError）；
+  5. 扫描菜单新增「只扫描指定文件夹」后 `SwitchListTile` 不再唯一；
+  6. 收听统计落库（sqflite 事务锁 10s 定时器）泄漏到下一用例 → 偶发 `!timersPending`；
+  7. 更新结果文件的独占锁用例用固定 `Start-Sleep` 持锁，负载过冲会超出服务 2.1s 重试预算。
+- **flaky 已定性并修掉**（不再靠清单兜底）：`full_player_landscape_controls` 的随机失败真因是上条 6，
+  修复后该文件 8/8 连跑绿；`desktop_lyric_service_permission` 的无输出失败真因是 `showToast` 的
+  fluttertoast 通道缺实现、异常丢进异步 zone，已按项目既有做法 mock 该通道，15/15 连跑绿。
+
 ## 7. Next Steps（下一会话从这里接）
 
 ### P0 立即（Android 收尾）

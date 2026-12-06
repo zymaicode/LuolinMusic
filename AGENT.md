@@ -208,3 +208,28 @@ Select-String -Path 'CLAUDE.md','AGENT.md','PRD.md','TRD.md','ARD.md' -Pattern '
 5. **真机门禁**：涉及播放/UI 的改动，必须有真机日志或截图证据（posUs 推进/徽章/红心状态）。
 
 门禁结果写入 memory/tasks 对应任务记录；不得为了让门禁通过而放宽断言或跳过测试。
+
+### 14.1 一键门禁脚本（2026-12-05 起，全量已并入）
+
+```powershell
+$env:FLUTTER_HOME='E:\dev\flutter'; $env:Path='E:\dev\flutter\bin;'+$env:Path
+powershell -NoProfile -ExecutionPolicy Bypass -File toolchain/scripts/gate-check.ps1
+#   -> 5 门全绿需打印 ALL GATES PASSED，退出码 0
+#   -Fast   仅跑 Gate 1~4（约 40s，热循环用；提交前必须跑不带 -Fast 的完整版）
+```
+
+五个 Gate 对应关系：Gate 1=静态、Gate 2=测试（洛林内核 4 单测）、Gate 3=红线 R-1、
+Gate 4=文档版本、**Gate 5=全量测试（5400+ 用例，约 3 分钟）**。
+
+> Gate 5 是 2026-12-05 补进来的：此前门禁只看 4 项，导致 **56 个测试长期红着无人知晓**。
+>
+> **耗时是健康信号**：Gate 5 正常 200~250s。若某次超过平时的 2 倍（实测出现过 818s）并伴随零星布局用例失败，
+> 先查杀软实时扫描/磁盘占用再怀疑代码 —— 那次空闲重跑 250s 全绿。
+> 全量连续两次 CLEAN（189s / 195s）后才并入。若 Gate 5 变红，就是真问题，不许放宽。
+
+### 14.2 已知失败清单（gate-known-failures.txt）
+
+清单当前**为空**。它是给「确属外因、短期修不掉」的条目用的，不是「允许永远坏」：
+- 规则：**只许变短**；新增一条必须写清原因并进提交说明。
+- 比对与 `-Strict`（对整文件级条目单独复跑，必须绿）由 `toolchain/scripts/gate-full.ps1` 负责。
+- 清单条目本次没失败时脚本会提示删除 —— 有进展就删。

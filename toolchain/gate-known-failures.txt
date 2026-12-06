@@ -7,12 +7,22 @@
 #        test/a/b_test.dart :: case name piece  -- a single test case
 #   3. This is "known and recorded", not "allowed to rot". Delete entries as they are fixed.
 #
-# Current entry rationale (2026-12-04):
-# full_player_landscape_controls_test.dart passes 70/70 when run alone (also with
-# --test-randomize-ordering-seed 1/7/42, and with 4 CPU-burning processes in parallel),
-# but in the full parallel suite it fails roughly half the time, and the failing cases
-# ROTATE (Zen long-press / Zen fade, AM layout variants). Ruled out: wall-clock timing
-# (long press runs on an AnimationController with the fake clock), intra-file ordering,
-# pure CPU load, and concurrency (--concurrency=4 still reproduces). Root cause TBD,
-# so it is recorded at file level and guarded by -Strict (must pass alone).
-test/widgets/full_player_landscape_controls_test.dart
+# STATUS: EMPTY as of 2026-12-05. Both former entries were fixed at the root, not papered over:
+#
+#   full_player_landscape_controls_test.dart  (was recorded at file level)
+#     Real cause: the shared _runPlayerTest helper let "listen stats" persist through
+#     ListenStatsRecordService.onSongEnded -> ListenStatsDb.insertRecord, and sqflite's
+#     transaction lock holds a 10s timer. When a write was still in flight at teardown the
+#     next test hit '!timersPending'. That is why it looked random, why the failing case
+#     rotated, and why it was likelier under load. Fix: the helper now sets
+#     ListenStatsRecordService.recordingEnabled = false for the duration of the test.
+#     Verified: 8/8 consecutive file runs green (previously ~1 in 8 failed).
+#
+#   windows_update_service_test.dart  "结果文件被独占时等待句柄释放"
+#     Real cause: the helper held the exclusive lock with a fixed Start-Sleep, whose overshoot
+#     under load could exceed the service's retry budget (20 x 100ms). Fix: the helper now
+#     holds until the test writes a release file, so the release moment is deterministic.
+#     Verified: 5/5 consecutive file runs green.
+#
+# Keep this file. It is the seam for a future genuinely-known failure, and the script
+# warns loudly when a recorded entry stops failing.

@@ -32,6 +32,7 @@ import 'package:md3music/providers/comment_display_provider.dart';
 import 'package:md3music/providers/device_provider.dart';
 import 'package:md3music/providers/favorites_provider.dart';
 import 'package:md3music/providers/kugou_provider.dart';
+import 'package:md3music/core/services/listen_stats_record_service.dart';
 import 'package:md3music/providers/listen_together_provider.dart';
 import 'package:md3music/providers/local_favorites_provider.dart';
 import 'package:md3music/providers/player_provider.dart';
@@ -218,6 +219,16 @@ Future<void> _runPlayerTest(
   addTearDown(() => playerTabIndex.value = originalTabIndex);
   // 进程级开关用完复位到默认（控制带常驻 = false、圆点在底部页签条 = false），
   // 避免污染同文件后续用例
+  // 关掉「听歌统计」落库：ListenStatsDb 走 sqflite，事务锁内部持有 10s 定时器。
+  // 本文件的用例会触发切歌/播完，落库若恰好在收尾时还在飞，就会在下一个用例里
+  // 触发 !timersPending —— 这就是本文件「单独跑也偶发、全量更频繁」的真因
+  // （已从原始日志里的栈确认：ListenStatsRecordService.onSongEnded ->
+  //   ListenStatsDb.insertRecord -> sqflite 事务锁定时器）。
+  final originalListenRecording = ListenStatsRecordService.recordingEnabled.value;
+  ListenStatsRecordService.recordingEnabled.value = false;
+  addTearDown(() {
+    ListenStatsRecordService.recordingEnabled.value = originalListenRecording;
+  });
   addTearDown(() => kLandscapeDetachedControlsEnabled.value = false);
   addTearDown(() => kTopBarTabDotsEnabled.value = false);
   // 分栏比例与边距覆盖同样是**进程级 ValueNotifier**：用例改过不复位，

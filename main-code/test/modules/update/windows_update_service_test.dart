@@ -140,11 +140,17 @@ void main() {
     // 用 .ps1 文件 + -File 启动：`-Command` 里塞长串引号在负载高时容易被
     // PowerShell 参数解析拖慢/出错，导致「辅助进程 10s 内没建出锁文件」的假失败
     // （单跑该用例必过、整文件跑才炸，属测试脆弱而非产品缺陷）。
+    // 持锁时长**不许**用固定 sleep：服务侧重试预算只有 20 x 100ms = 2.1s，
+    // 而负载高时 PowerShell 的 Start-Sleep 会明显过冲，把预算吃干 → 抛 errno 32。
+    // 改为「一直持锁，直到测试写出 release 文件」，释放时机由测试决定。
+    final release = File('${temp.path}/release-lock');
     final helperScript = File('${temp.path}/hold-lock.ps1');
     await helperScript.writeAsString(
       "\$f=[IO.File]::Open('${quote(result.path)}','Open','ReadWrite','None'); \n"
       "try { [IO.File]::WriteAllText('${quote(locked.path)}',''); \n"
-      '  Start-Sleep -Milliseconds 1500 } finally { \$f.Dispose() }',
+      "  \$until=(Get-Date).AddSeconds(60); \n"
+      "  while (-not (Test-Path '${quote(release.path)}') -and (Get-Date) -lt \$until) { \n"
+      '    Start-Sleep -Milliseconds 20 } } finally { \$f.Dispose() }',
     );
     final process = await Process.start('powershell.exe', [
       '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
@@ -166,7 +172,12 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 10));
     }
     expect(await locked.exists(), isTrue, reason: '独占锁测试进程必须先成功持有文件：$helperErrors');
-    expect(await WindowsUpdateService().takeInstallResult(), '更新成功，当前版本 v5.5.0');
+    // 先在被独占的情况下发起读取（服务必须自己等句柄释放），600ms 后再放锁。
+    // 600ms << 2.1s 重试预算，留足余量；且释放时机由这里决定，不受机器负载影响。
+    final pending = WindowsUpdateService().takeInstallResult();
+    await Future<void>.delayed(const Duration(milliseconds: 600));
+    await release.writeAsString('');
+    expect(await pending, '更新成功，当前版本 v5.5.0');
     expect(await process.exitCode, 0);
   }, skip: !Platform.isWindows);
 
