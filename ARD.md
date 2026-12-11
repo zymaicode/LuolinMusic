@@ -269,6 +269,20 @@
   修复后该文件 8/8 连跑绿；`desktop_lyric_service_permission` 的无输出失败真因是 `showToast` 的
   fluttertoast 通道缺实现、异常丢进异步 zone，已按项目既有做法 mock 该通道，15/15 连跑绿。
 
+### 6.4 v0.1.0 正式发布（2026-12-11）
+
+| 项 | 值 |
+|---|---|
+| 版本 | `versionName=0.1.0` / `versionCode=100`（重起算，避开上游 54） |
+| 产物 | `LuolinMusic-0.1.0-lite.apk` 52.0MB（arm64/armeabi-v7a/x86_64） |
+| 签名 | 新增 `main-code/android/luolin-release.jks`（RSA 4096 / 36500 天），`apksigner` 验证 v2 通过，证书 CN=Luolin Music |
+| 密钥管理 | `key.properties` 与 `*.jks` 均在 `.gitignore`；本地另备份于 `backup/private-sensitive/signing/`（**需自行离线再备份一份**） |
+| Release | https://github.com/zymaicode/LuolinMusic/releases/tag/v0.1.0 |
+| 仓库 | 私有 → **公开**（AGPL-3.0）；公开前用 `git-filter-repo` 重写历史：作者邮箱改 `zymaicode@users.noreply.github.com`、历史中真实内网 IP 脱敏 |
+
+**设备安装提醒**：现装调试包为 versionCode 54 + debug 签名，与本正式包签名不同，系统会拒绝覆盖；
+需先卸载（**会清除本地数据**：歌单、导入源、设置）。这是用户决策项，不在发布流程里自动执行。
+
 ## 7. Next Steps（下一会话从这里接）
 
 ### P0 立即（Android 收尾）
