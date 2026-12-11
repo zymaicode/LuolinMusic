@@ -99,3 +99,8 @@ testing/jank-abc/**/jniLibs/
 
 # gate-full / 调试日志
 /tmp/
+# 正式签名材料（绝不入库：仓库公开后等同泄露签名身份）
+main-code/android/keystore.properties
+*.jks
+*.keystore
+

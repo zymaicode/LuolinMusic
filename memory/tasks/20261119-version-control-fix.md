@@ -21,4 +21,4 @@ YG授权后已完成4组commit并push到origin/main：
 - 1dd253d docs: 五项文档同步至当前进度(5文件)
 - 2b610b4 docs: 补充任务记录/实测报告/音源探测脚本(46文件)
 本地=远程(ahead/behind 0 0)，工作区干净。提交前完成脱敏：本机路径(C:\Users\ZYM, E:\dev\flutter等)全部替换为占位符(<USERPROFILE>,<FLUTTER_HOME>,<ANDROID_HOME>)，0处残留；PIN/token/手机号0处。
-git身份沿用历史(zymaicode <redacted@users.noreply.github.com>)，仓库级配置。
+git身份沿用历史(zymaicode <<redacted-git-email>>)，仓库级配置。
